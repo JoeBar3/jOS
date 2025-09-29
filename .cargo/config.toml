@@ -1,0 +1,9 @@
+[build]
+target = "aarch64-none-eabihf.json"
+
+[target.aarch64-none-eabihf]
+linker = "aarch64-elf-gcc"
+rustflags = [
+    "-C", "link-arg=-nostdlib",
+    "-C", "link-arg=-Tlinker.ld"
+]
