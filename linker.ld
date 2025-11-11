@@ -27,6 +27,18 @@ SECTIONS {
     . = ALIGN(4096);
     __data_end = .;
 
-    /* Maybe add bss later, but I doubt it will be needed - I'm just going to initialise everything */
+    __bss_start = .;
+    .bss :
+    {
+        bss = .;
+        *(.bss)
+    }
+    . = ALIGN(4096);
+    __bss_end = .;
+    __bss_size = __bss_end - __bss_start;
+    .bss.stack : ALIGN(4096)
+    {
+        KEEP(*(.bss.stack))
+    }
     __end = .;
 }

@@ -1,0 +1,59 @@
+/*
+This file contains methods for communicating with the pi via UART.
+ */
+// Remember different addresses for emu and hw!!!!
+const UART_BASE: u64 = 0xFE201000; //0x1F00030000 - Pi 5
+const UART_DATA: u64 = UART_BASE + 0x0;
+const UART_FLAGS: u64 = UART_BASE + 0x18;
+const UART_LINE_CTRL: u64 = UART_BASE + 0x2C;
+const UART_CTRL: u64 = UART_BASE + 0x30;
+const UART_TRANSMIT_FULL: u32 = 0x20;
+const UART_RECIEVE_EMPTY: u32 = 0x10;
+const UART_BUSY: u32 = 0x8;
+const UART_LR_CONFIG: u32 = 0x70;
+const UART_CTRL_EN: u32 = 0x301;
+
+
+pub fn transmit_buf_full() -> bool {
+    (super::mmio::read_32(UART_FLAGS) & UART_TRANSMIT_FULL) > 0
+}
+
+pub fn recieve_fifo_empty() -> bool {
+    (super::mmio::read_32(UART_FLAGS) & UART_RECIEVE_EMPTY) > 0
+}
+
+pub fn uart_busy() -> bool {
+    (super::mmio::read_32(UART_FLAGS) & UART_BUSY) > 0
+}
+
+pub fn write_char_uart(char: u8) {
+    // Consider changing this behaviour, also add validation!
+    while transmit_buf_full() {}
+    super::mmio::write_32(UART_DATA, char as u32);
+}
+
+pub fn write_string_uart(string: &str) {
+    for char in string.chars() {
+        write_char_uart(char as u8)
+    }
+}
+
+pub fn get_char_uart() -> u8 {
+    while recieve_fifo_empty() {}
+    super::mmio::read_32(UART_DATA) as u8
+}
+
+pub fn init_uart() {
+    // Clear control register
+    super::mmio::write_32(UART_CTRL, 0x0);
+    // Wait for char to be transmitted
+    while uart_busy() {}
+    // Flush FIFO
+    let mut line_reg: u32 = super::mmio::read_32(UART_LINE_CTRL);
+    line_reg = line_reg & 0xFFEF;
+    super::mmio::write_32(UART_LINE_CTRL, line_reg);
+    line_reg = line_reg | UART_LR_CONFIG;
+    super::mmio::write_32(UART_LINE_CTRL, line_reg);
+    // Set up control register
+    super::mmio::write_32(UART_CTRL, UART_CTRL_EN);
+}
