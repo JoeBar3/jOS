@@ -7,11 +7,17 @@ const UART_DATA: u64 = UART_BASE + 0x0;
 const UART_FLAGS: u64 = UART_BASE + 0x18;
 const UART_LINE_CTRL: u64 = UART_BASE + 0x2C;
 const UART_CTRL: u64 = UART_BASE + 0x30;
+const UART_INTERRUPT_FIFO_LEVEL: u64 = UART_BASE + 0x34;
+const UART_INTERRUPT_MASK: u64 = UART_BASE + 0x38;
 const UART_TRANSMIT_FULL: u32 = 0x20;
 const UART_RECIEVE_EMPTY: u32 = 0x10;
 const UART_BUSY: u32 = 0x8;
 const UART_LR_CONFIG: u32 = 0x70;
 const UART_CTRL_EN: u32 = 0x301;
+const UART_INTERRUPT_FIFO_VAL: u32 = 0x20; //RX 7/8ths, TX 1/8th
+const UART_INTERRUPT_MASK_VAL: u32 = 0x30; //0x7CF; // RX, TX en
+
+// 25th bit for interrupt controller from 0x84
 
 
 pub fn transmit_buf_full() -> bool {
@@ -56,4 +62,11 @@ pub fn init_uart() {
     super::mmio::write_32(UART_LINE_CTRL, line_reg);
     // Set up control register
     super::mmio::write_32(UART_CTRL, UART_CTRL_EN);
+}
+
+pub fn setup_uart_interrupts() {
+    // Set the FIFO level for our interrupts - change this later.
+    super::mmio::write_32(UART_INTERRUPT_FIFO_LEVEL, UART_INTERRUPT_FIFO_VAL);
+    // Enable RX and TX interrupts
+    super::mmio::write_32(UART_INTERRUPT_MASK, UART_INTERRUPT_MASK_VAL);
 }
