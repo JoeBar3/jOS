@@ -19,7 +19,7 @@ const UNMASK_ALL_INTERRUPTS: u32 = 0xFF;
 const MASK_UART_TARGET: u32 = 0xFFFF00FF;
 const UART_TARGET: u32 = 0x100;
 const UART_ENABLE_GROUP_1: u32 = 1<<25;
-const ENABLE_GIC_CTRL: u32 = 0x3;
+const ENABLE_GIC_CTRL: u32 = 0x2;
 
 const UART_INTERRUPT_ID: u32 = 153;
 // Try again with 153

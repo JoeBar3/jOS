@@ -23,15 +23,6 @@ _start:
     adr x0, _el2_start
     msr ELR_EL3, x0
     adr x0, _stack_end_el2
-
-    // Need to set interrupts to group 0 here. Rust code is not allowed.
-    ldr     x1, =0xFF841000
-    mov     w2, #0xFFFFFFFF
-    str     w2, [x1, #0x80]
-    str     w2, [x1, #0x84]
-    str     w2, [x1, #0x88]
-    str     w2, [x1, #0x8C]
-    str     w2, [x1, #0x90]
     eret
 
 _el2_start:
@@ -240,6 +231,7 @@ _el1_sync_lower_aarch64:
 
 .balign 0x80
 _el1_irq_lower_aarch64:
+// This is where interrupts go.
     wahoo:
     add xzr, xzr, xzr
     b _el1_irq_lower_aarch64
