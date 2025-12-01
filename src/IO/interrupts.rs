@@ -13,6 +13,7 @@ const GIC_DIST_ICFGR_UART: u64 = GIC_DIST_BASE_ADDR + 0xC00 + (4 * (UART_INTERRU
 const GIC_CPU_BASE_ADDR: u64 = GIC_BASE_ADDR + 0x2000;
 const GIC_CPU_CTRL: u64 = GIC_CPU_BASE_ADDR + 0x0;
 const GIC_CPU_PMR: u64 = GIC_CPU_BASE_ADDR + 0x4;
+const GIC_CPU_ACK: u64 = GIC_CPU_BASE_ADDR + 0xC;
 
 const UART_LEVEL_TRIGGERED_MASK: u32 = 0xFFF3FFFF;
 const UNMASK_ALL_INTERRUPTS: u32 = 0xFF;
@@ -20,6 +21,7 @@ const MASK_UART_TARGET: u32 = 0xFFFF00FF;
 const UART_TARGET: u32 = 0x100;
 const UART_ENABLE_GROUP_1: u32 = 1<<25;
 const ENABLE_GIC_CTRL: u32 = 0x2;
+const INTERRUPT_ID_MASK: u32 = 0x3FF; // Ignoring CPUID, because we are only using 1 core.
 
 const UART_INTERRUPT_ID: u32 = 153;
 // Try again with 153
@@ -58,4 +60,22 @@ pub fn enable_uart_interrupts() {
 
     // Enable forwarding of the UART interrupt.
     super::mmio::write_32(GIC_DIST_ISENABLER_UART, UART_ENABLE_GROUP_1);
+}
+
+#[unsafe(no_mangle)]
+pub fn direct_interrupts() {
+    // TODO in future - make this into array of fn pointers.
+    let mut interrupt_num: u32 = super::mmio::read_32(GIC_CPU_ACK);
+    interrupt_num = interrupt_num & INTERRUPT_ID_MASK;
+    match interrupt_num {
+        153 => super::uart::determine_uart_interrupt(),
+        _ => {
+            super::uart::write_string_uart("Uh oh! Interrupt has fired and its not handled.");
+            super::uart::write_string_uart(interrupt_num);
+        }, // Change this later, or maybe not?
+    }
+}
+
+pub fn clear_interrupt_and_return(interrupt_id: u32) {
+    // Do this later
 }
