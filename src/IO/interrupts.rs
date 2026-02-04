@@ -71,7 +71,7 @@ pub fn direct_interrupts() {
         153 => super::uart::determine_uart_interrupt(),
         _ => {
             super::uart::write_string_uart("Uh oh! Interrupt has fired and its not handled.");
-            super::uart::write_string_uart(interrupt_num);
+            //super::uart::write_string_uart(interrupt_num as &str);
         }, // Change this later, or maybe not?
     }
 }

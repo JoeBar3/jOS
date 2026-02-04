@@ -1,54 +1,54 @@
 #[derive(Copy, Clone)]
-pub struct CicularQueue<T, const N: usize> {
+pub struct CircularQueue<T, const N: usize> {
     data: [T; N],
     len: usize,
-    front: *mut T,
-    back: *mut T,
+    front_idx: usize,
+    back_idx: usize,
 }
 
-impl<T, const N: usize> CicularQueue<T,N> {
-    pub fn new() -> Self {
+impl<T : Copy + Default , const N: usize> CircularQueue<T,N> {
+    pub const fn new(default: T) -> Self {
         Self {
-            data: [0; N],
+            data: [default; N],
             len: 0,
-            front_idx: usize,
-            back_idx: usize,
+            front_idx: 0,
+            back_idx: 0,
         }
     }
 
     pub fn insert(&mut self, element: T) -> bool {
-        if (len == N) {
+        self.data[self.back_idx] = element;
+        if self.len == N {
             return false;
         }
-        len += 1;
-        if (back_idx == N-1){
-            back_idx = 0
+        self.len += 1;
+        if self.back_idx == N-1{
+            self.back_idx = 0
         } else {
-            back_idx += 1;
+            self.back_idx += 1;
         }
-        data[back_idx] = element;
         return true;
     }
 
     pub fn pop(&mut self) -> Option<T> {
-        if (len == 0) {
+        if self.len == 0 {
             return None;
         }
-        let temp: T = data[front_idx];
-        if (front_idx == N-1) {
-            front_idx = 0
+        let temp: T = self.data[self.front_idx];
+        if self.front_idx == N-1 {
+            self.front_idx = 0
         } else {
-            front_idx += 1;
+            self.front_idx += 1;
         }
-        len -= 1;
+        self.len -= 1;
         Some(temp)
     }
 
     pub fn isFull(&mut self) -> bool {
-        len == N
+        self.len == N
     }
 
     pub fn isEmpty(&mut self) -> bool {
-        len == 0
+        self.len == 0
     }
 }

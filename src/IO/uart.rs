@@ -1,6 +1,9 @@
 /*
 This file contains methods for communicating with the pi via UART.
  */
+
+use crate::utils;
+
 // Remember different addresses for emu and hw!!!!
 const UART_BASE: u64 = 0xFE201000; //0x1F00030000 - Pi 5
 const UART_DATA: u64 = UART_BASE + 0x0;
@@ -19,8 +22,11 @@ const UART_LR_CONFIG: u32 = 0x70;
 const UART_CTRL_EN: u32 = 0x301;
 const UART_INTERRUPT_FIFO_VAL: u32 = 0x20; //RX 7/8ths, TX 1/8th
 const UART_INTERRUPT_MASK_VAL: u32 = 0x30; //0x7CF; // RX, TX en
+const UART_DISABLE_TX_INTERRUPT: u32 = 0x7DF;
 
-// 25th bit for interrupt controller from 0x84
+static mut RX_BUFFER: utils::uart_buffer::UartBuffer<256> = utils::uart_buffer::UartBuffer::new();
+
+static mut TX_BUFFER: utils::uart_buffer::UartBuffer<256> = utils::uart_buffer::UartBuffer::new();
 
 
 pub fn transmit_buf_full() -> bool {
@@ -35,15 +41,34 @@ pub fn uart_busy() -> bool {
     (super::mmio::read_32(UART_FLAGS) & UART_BUSY) > 0
 }
 
-pub fn write_char_uart(char: u8) {
+fn write_char_uart(char: u8) {
     // Consider changing this behaviour, also add validation!
-    while transmit_buf_full() {}
     super::mmio::write_32(UART_DATA, char as u32);
 }
 
 pub fn write_string_uart(string: &str) {
+    // if the thing gets full buffer the rest of the input and worry about it at the interrupt.
     for char in string.chars() {
+        while transmit_buf_full() {} 
         write_char_uart(char as u8)
+    }
+}
+
+pub fn write_string_uart_el0_call(string: &str) {
+    // if the thing gets full buffer the rest of the input and worry about it at the interrupt.
+    let mut buf_full: bool = false;
+    for char in string.chars() {
+        if transmit_buf_full() {
+        // Safe to do because this will be executed in EL1 with interrupts disabled.
+            buf_full = true;
+        } 
+        if buf_full {
+            unsafe {
+                (*core::ptr::addr_of_mut!(TX_BUFFER)).insert(char as u8);
+            }
+        } else {
+            write_char_uart(char as u8)
+        }
     }
 }
 
@@ -75,11 +100,52 @@ pub fn setup_uart_interrupts() {
 }
 
 pub fn determine_uart_interrupt() {
-    let mut interrupt_val: u32 = super::mmio::read_32(UART_RAW_INTERRUPT);
+    let interrupt_val: u32 = super::mmio::read_32(UART_RAW_INTERRUPT);
     // Do this more efficiently in the future probably.
     match interrupt_val {
         16 => super::isr::handle_uart_rx(),
         32 => super::isr::handle_uart_tx(),
         _ => super::uart::write_string_uart("Uh oh! Not a handled UART interrupt."),
+    }
+}
+
+pub fn disable_tx_interrupt() {
+    let mut temp: u32 = super::mmio::read_32(UART_INTERRUPT_MASK);
+    temp = temp & UART_DISABLE_TX_INTERRUPT;
+    super::mmio::write_32(UART_INTERRUPT_MASK, temp);
+}
+
+pub fn clear_uart_tx_buffer() {
+    unsafe {
+        while let Some(char) = TX_BUFFER.get().pop() {
+            if transmit_buf_full() {
+                break;
+            }
+            write_char_uart(char);
+        }
+    }
+}
+
+pub fn is_rx_buffer_full() -> bool {
+    unsafe {
+        RX_BUFFER.get().isFull();
+    }
+}
+
+pub fn is_rx_buffer_empty() -> bool {
+    unsafe {
+        RX_BUFFER.get().isEmpty()
+    }
+}
+
+pub fn is_tx_buffer_full() -> bool {
+    unsafe {
+        TX_BUFFER.get().isFull()
+    }
+}
+
+pub fn is_tx_buffer_empty() -> bool {
+    unsafe {
+        TX_BUFFER.get().isEmpty()
     }
 }

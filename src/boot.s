@@ -311,7 +311,7 @@ _el1_irq_lower_aarch64:
     ldp d30, d31, [sp, #16 * 29]
 
     add sp, sp, CONTEXT_SIZE
-    b _el1_irq_lower_aarch64
+    eret
 
 .balign 0x80
 _el1_fiq_lower_aarch64:
