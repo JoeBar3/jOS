@@ -11,7 +11,7 @@ pub extern "C" fn kernel_main() -> ! {
     io::uart::write_string_uart("Hello world!\n");
     io::uart::setup_uart_interrupts();
     io::interrupts::enable_uart_interrupts();
-    io::interrupts::enable_interrupts();
+    //io::interrupts::enable_interrupts();
     unsafe {
         enter_el0();
     }

@@ -14,3 +14,8 @@ panic = "abort"
 [[bin]]
 name = "jOS"
 path = "src/kernel.rs"
+
+[features]
+default = ["rpi4"]
+rpi4 = []
+rpi5 = []

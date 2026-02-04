@@ -2,10 +2,12 @@
 This file contains methods for communicating with the pi via UART.
  */
 
-use crate::utils;
+#[cfg(feature = "rpi4")]
+const UART_BASE: u64 = 0xFE201000;
 
-// Remember different addresses for emu and hw!!!!
-const UART_BASE: u64 = 0xFE201000; //0x1F00030000 - Pi 5
+#[cfg(feature = "rpi5")]
+const UART_BASE: u64 = 0x1F00030000;
+
 const UART_DATA: u64 = UART_BASE + 0x0;
 const UART_FLAGS: u64 = UART_BASE + 0x18;
 const UART_LINE_CTRL: u64 = UART_BASE + 0x2C;
@@ -23,10 +25,6 @@ const UART_CTRL_EN: u32 = 0x301;
 const UART_INTERRUPT_FIFO_VAL: u32 = 0x20; //RX 7/8ths, TX 1/8th
 const UART_INTERRUPT_MASK_VAL: u32 = 0x30; //0x7CF; // RX, TX en
 const UART_DISABLE_TX_INTERRUPT: u32 = 0x7DF;
-
-static mut RX_BUFFER: utils::uart_buffer::UartBuffer<256> = utils::uart_buffer::UartBuffer::new();
-
-static mut TX_BUFFER: utils::uart_buffer::UartBuffer<256> = utils::uart_buffer::UartBuffer::new();
 
 
 pub fn transmit_buf_full() -> bool {
@@ -56,19 +54,9 @@ pub fn write_string_uart(string: &str) {
 
 pub fn write_string_uart_el0_call(string: &str) {
     // if the thing gets full buffer the rest of the input and worry about it at the interrupt.
-    let mut buf_full: bool = false;
     for char in string.chars() {
-        if transmit_buf_full() {
-        // Safe to do because this will be executed in EL1 with interrupts disabled.
-            buf_full = true;
-        } 
-        if buf_full {
-            unsafe {
-                (*core::ptr::addr_of_mut!(TX_BUFFER)).insert(char as u8);
-            }
-        } else {
-            write_char_uart(char as u8)
-        }
+        while transmit_buf_full() {}
+        write_char_uart(char as u8);
     }
 }
 
@@ -113,39 +101,4 @@ pub fn disable_tx_interrupt() {
     let mut temp: u32 = super::mmio::read_32(UART_INTERRUPT_MASK);
     temp = temp & UART_DISABLE_TX_INTERRUPT;
     super::mmio::write_32(UART_INTERRUPT_MASK, temp);
-}
-
-pub fn clear_uart_tx_buffer() {
-    unsafe {
-        while let Some(char) = TX_BUFFER.get().pop() {
-            if transmit_buf_full() {
-                break;
-            }
-            write_char_uart(char);
-        }
-    }
-}
-
-pub fn is_rx_buffer_full() -> bool {
-    unsafe {
-        RX_BUFFER.get().isFull();
-    }
-}
-
-pub fn is_rx_buffer_empty() -> bool {
-    unsafe {
-        RX_BUFFER.get().isEmpty()
-    }
-}
-
-pub fn is_tx_buffer_full() -> bool {
-    unsafe {
-        TX_BUFFER.get().isFull()
-    }
-}
-
-pub fn is_tx_buffer_empty() -> bool {
-    unsafe {
-        TX_BUFFER.get().isEmpty()
-    }
 }
