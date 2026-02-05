@@ -42,3 +42,5 @@ SECTIONS {
     }
     __end = .;
 }
+
+kernel_end = .;

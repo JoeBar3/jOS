@@ -17,10 +17,10 @@ impl<T : Copy + Default , const N: usize> CircularQueue<T,N> {
     }
 
     pub fn insert(&mut self, element: T) -> bool {
-        self.data[self.back_idx] = element;
         if self.len == N {
             return false;
         }
+        self.data[self.back_idx] = element;
         self.len += 1;
         if self.back_idx == N-1{
             self.back_idx = 0
@@ -44,11 +44,11 @@ impl<T : Copy + Default , const N: usize> CircularQueue<T,N> {
         Some(temp)
     }
 
-    pub fn isFull(&mut self) -> bool {
+    pub fn is_full(&mut self) -> bool {
         self.len == N
     }
 
-    pub fn isEmpty(&mut self) -> bool {
+    pub fn is_empty(&mut self) -> bool {
         self.len == 0
     }
 }
