@@ -4,7 +4,7 @@
 
 // general purpose + link register + SP_EL0 (only for alignment purposes really)
 // + SIMD
-.equ CONTEXT_SIZE, (30*8) + 8 + 8 + (32 * 16)
+.equ CONTEXT_SIZE, (30*8) + 8 + 8
 
 _start:
     // Need to check if we are in EL3 (Qemu) or EL2.
@@ -48,8 +48,9 @@ _el2_start:
     msr SPSR_EL2, x0
     mrs x0, CurrentEL
     mrs x0, CPACR_EL1
-    orr x0, x0, #(0x3 << 20)
-    msr CPACR_EL1, x0
+    // Don't want fp in the kernel, at least not in most of it.
+    // orr x0, x0, #(0x3 << 20)
+    // msr CPACR_EL1, x0
     eret
     // do something about bss here
 
@@ -255,60 +256,26 @@ _el1_irq_lower_aarch64:
     stp x28, x29, [sp, #16 * 14]
     mrs x0, SP_EL0
     stp x30, x0, [sp, #16 * 15]
-    stp d0, d1, [sp, #16 * 16]
-    stp d2, d3, [sp, #16 *17]
-    stp d4, d5, [sp, #16 * 18]
-    stp d6, d7, [sp, #16 * 19]
-    stp d8, d9, [sp, #16 * 20]
-    stp d8, d9, [sp, #16 * 21]
-    stp d10, d11, [sp, #16 * 22]
-    stp d12, d13, [sp, #16 * 23]
-    stp d14, d15, [sp, #16 * 24]
-    stp d16, d17, [sp, #16 * 25]
-    stp d18, d19, [sp, #16 * 24]
-    stp d20, d21, [sp, #16 * 25]
-    stp d22, d23, [sp, #16 * 25]
-    stp d24, d25, [sp, #16 * 26]
-    stp d26, d27, [sp, #16 * 27]
-    stp d28, d29, [sp, #16 * 28]
-    stp d30, d31, [sp, #16 * 29]
 
     bl direct_interrupts
 
-    ldp x0, x1, [sp, #16 * 0]
-    ldp x2, x3, [sp, #16 * 1]
-    ldp x4, x5, [sp, #16 * 2]
-    ldp x6, x7, [sp, #16 * 3]
-    ldp x8, x9, [sp, #16 * 4]
-    ldp x10, x11, [sp, #16 * 5]
-    ldp x12, x13, [sp, #16 * 6]
-    ldp x14, x15, [sp, #16 * 7]
-    ldp x16, x17, [sp, #16 * 8]
-    ldp x18, x19, [sp, #16 * 9]
-    ldp x20, x21, [sp, #16 * 10]
-    ldp x22, x23, [sp, #16 * 11]
-    ldp x24, x25, [sp, #16 * 12]
-    ldp x26, x27, [sp, #16 * 13]
-    ldp x28, x29, [sp, #16 * 14]
     ldp x30, x0, [sp, #16 * 15]
     msr SP_EL0, x0
-    ldp d0, d1, [sp, #16 * 16]
-    ldp d2, d3, [sp, #16 *17]
-    ldp d4, d5, [sp, #16 * 18]
-    ldp d6, d7, [sp, #16 * 19]
-    ldp d8, d9, [sp, #16 * 20]
-    ldp d8, d9, [sp, #16 * 21]
-    ldp d10, d11, [sp, #16 * 22]
-    ldp d12, d13, [sp, #16 * 23]
-    ldp d14, d15, [sp, #16 * 24]
-    ldp d16, d17, [sp, #16 * 25]
-    ldp d18, d19, [sp, #16 * 24]
-    ldp d20, d21, [sp, #16 * 25]
-    ldp d22, d23, [sp, #16 * 25]
-    ldp d24, d25, [sp, #16 * 26]
-    ldp d26, d27, [sp, #16 * 27]
-    ldp d28, d29, [sp, #16 * 28]
-    ldp d30, d31, [sp, #16 * 29]
+    ldp x28, x29, [sp, #16 * 14]
+    ldp x26, x27, [sp, #16 * 13]
+    ldp x24, x25, [sp, #16 * 12]
+    ldp x22, x23, [sp, #16 * 11]
+    ldp x20, x21, [sp, #16 * 10]
+    ldp x18, x19, [sp, #16 * 9]
+    ldp x16, x17, [sp, #16 * 8]
+    ldp x14, x15, [sp, #16 * 7]
+    ldp x12, x13, [sp, #16 * 6]
+    ldp x10, x11, [sp, #16 * 5]
+    ldp x8, x9, [sp, #16 * 4]
+    ldp x6, x7, [sp, #16 * 3]
+    ldp x4, x5, [sp, #16 * 2]
+    ldp x2, x3, [sp, #16 * 1]
+    ldp x0, x1, [sp, #16 * 0]
 
     add sp, sp, CONTEXT_SIZE
     eret
@@ -337,6 +304,7 @@ _el1_fiq_lower_aarch32:
 _el1_serror_lower_aarch32:
     b _el1_serror_lower_aarch32
 
+// Come back and add padding between the stacks and some form of trap.
 .section ".bss.stack"
 .p2align 12
 _stack_start_el2:

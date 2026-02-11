@@ -1,17 +1,18 @@
 {
-    "llvm-target": "aarch64-unknown-eabihf",
+    "llvm-target": "aarch64-unknown-none",
     "target-endian": "little",
     "target-pointer-width": 64,
     "target-c-int-width": 32,
     "os": "none",
-    "env": "eabi",
     "vendor": "unknown",
     "arch": "aarch64",
+    "features": "+strict-align",
 
     "linker-flavor": "gcc",
     "linker": "aarch64-elf-gcc",
     "data-layout" : "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
     "executables": true,
     "relocation-model": "static",
-    "disable-redzone": true
+    "disable-redzone": true,
+    "panic-strategy": "abort"
 }

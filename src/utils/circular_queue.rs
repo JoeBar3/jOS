@@ -27,7 +27,7 @@ impl<T : Copy + Default , const N: usize> CircularQueue<T,N> {
         } else {
             self.back_idx += 1;
         }
-        return true;
+        true
     }
 
     pub fn pop(&mut self) -> Option<T> {

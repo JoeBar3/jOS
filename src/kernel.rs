@@ -4,15 +4,19 @@
 core::arch::global_asm!(include_str!("boot.s"));
 mod io;
 mod utils;
+mod memory;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn kernel_main() -> ! {
-    io::uart::init_uart();
-    io::uart::write_string_uart("Hello world!\n");
-    io::uart::setup_uart_interrupts();
-    io::interrupts::enable_uart_interrupts();
-    //io::interrupts::enable_interrupts();
+pub unsafe extern "C" fn kernel_main() -> ! {
     unsafe {
+        io::uart::init_uart();
+        io::uart::write_string_uart("Hello world!\n");
+        let mut buf: [u8; 20] = [0; 20];
+        let temp: &str = utils::string_utils::convert_to_string(&memory::memory_map::kernel_end as *const u8 as u64, &mut buf);
+        io::uart::write_string_uart(temp);
+        //io::uart::setup_uart_interrupts();
+        //io::interrupts::enable_uart_interrupts();
+        //io::interrupts::enable_interrupts();
         enter_el0();
     }
 }
