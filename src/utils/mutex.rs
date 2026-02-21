@@ -4,10 +4,10 @@ pub struct SimpleMutex<T> {
 }
 
 impl <T> SimpleMutex<T> {
-    pub fn new() -> Self {
+    pub const fn new(new_data: T) -> Self {
         Self {
             locked: core::sync::atomic::AtomicBool::new(false),
-            data: core::cell::UnsafeCell::new(data),
+            data: core::cell::UnsafeCell::new(new_data),
         }
     }
 
@@ -22,8 +22,10 @@ impl <T> SimpleMutex<T> {
     }
 }
 
+unsafe impl<T> Sync for SimpleMutex<T> {}
+
 pub struct SimpleMutexGuard<'a, T> {
-    locked: &'a AtomicBool,
+    locked: &'a core::sync::atomic::AtomicBool,
     data: &'a mut T,
 }
 
@@ -33,14 +35,14 @@ impl<'a, T> Drop for SimpleMutexGuard<'a, T> {
     }
 }
 
-impl<'a, T> Deref for SimpleMutexGuard<'a,T> {
+impl<'a, T> core::ops::Deref for SimpleMutexGuard<'a,T> {
     type Target = T;
     fn deref(&self) -> &T {
         self.data
     }
 }
 
-impl<'a, T> DerefMut for SimplexMutexGuard<'a,T> {
+impl<'a, T> core::ops::DerefMut for SimpleMutexGuard<'a,T> {
     fn deref_mut(&mut self) -> &mut T {
         self.data
     }

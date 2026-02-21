@@ -14,6 +14,37 @@ pub unsafe extern "C" fn kernel_main() -> ! {
         let mut buf: [u8; 20] = [0; 20];
         let temp: &str = utils::string_utils::convert_to_string(&memory::memory_map::kernel_end as *const u8 as u64, &mut buf);
         io::uart::write_string_uart(temp);
+        io::uart::write_string_uart("\n");
+        memory::memory::init_frames();
+        loop {
+            let page = memory::memory::kalloc_frame();
+            match page {
+                Some (addr) => {
+                    let mut buf: [u8; 20] = [0; 20];
+                    let temp: &str = utils::string_utils::convert_to_string(addr as u64, &mut buf);
+                    io::uart::write_string_uart(temp);
+                    io::uart::write_string_uart("\n");
+                }
+                None => {
+                    io::uart::write_string_uart("Not enough memory.\n");
+                    break;
+                }
+            }
+        }
+        memory::memory::kfree_frame(4096 as *mut u8);
+        let page = memory::memory::kalloc_frame();
+        match page {
+            Some (addr) => {
+                let mut buf: [u8; 20] = [0; 20];
+                let temp: &str = utils::string_utils::convert_to_string(addr as u64, &mut buf);
+                io::uart::write_string_uart(temp);
+                io::uart::write_string_uart("\n");
+            }
+            None => {
+                io::uart::write_string_uart("Free failed!");
+            }
+        }
+        
         //io::uart::setup_uart_interrupts();
         //io::interrupts::enable_uart_interrupts();
         //io::interrupts::enable_interrupts();
