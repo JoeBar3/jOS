@@ -5,6 +5,7 @@ core::arch::global_asm!(include_str!("boot.s"));
 mod io;
 mod utils;
 mod memory;
+mod processes;
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kernel_main() -> ! {
@@ -55,7 +56,8 @@ pub unsafe extern "C" fn kernel_main() -> ! {
 pub unsafe fn enter_el0() -> ! {
     unsafe {
         core::arch::asm!("
-        adr x0, _stack_end_el0
+        adrp x0, _stack_end_el0
+        add x0, x0, #:lo12:_stack_end_el0
         msr SP_EL0, x0
         adr x0, el0_entry
         msr ELR_EL1, x0

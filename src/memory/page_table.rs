@@ -1,4 +1,5 @@
 #[repr(transparent)]
+#[derive(Copy, Clone)]
 pub struct PageTableEntry(pub u64);
 
 #[repr(C, align(4096))]

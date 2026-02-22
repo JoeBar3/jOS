@@ -3,7 +3,6 @@
 .type _start, %function
 
 // general purpose + link register + SP_EL0 (only for alignment purposes really)
-// + SIMD
 .equ CONTEXT_SIZE, (30*8) + 8 + 8
 
 _start:
@@ -26,7 +25,9 @@ _start:
     msr SPSR_EL3, x0
     adr x0, _el2_start
     msr ELR_EL3, x0
-    adr x0, _stack_end_el2
+    // Page Frame allocator is big so this is too far away for adr now.
+    adrp x0, _stack_end_el2
+    add x0, x0, #:lo12:_stack_end_el2
     eret
 
 _el2_start:
@@ -41,7 +42,8 @@ _el2_start:
     // Set kernel to EL1 start point
     msr ELR_EL2, x0
     // Set EL1 sp
-    adr x0, _stack_end_el1
+    adrp x0, _stack_end_el1
+    add x0, x0, #:lo12:_stack_end_el1
     msr SP_EL1, x0
     // Set endianness, disable interrupts, set return to EL1
     mov x0, #0x3C5
