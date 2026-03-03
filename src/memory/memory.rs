@@ -6,10 +6,10 @@ pub static MUTEXED_FRAME_MAP: crate::utils::mutex::SimpleMutex<super::page_frame
 
 #[unsafe(no_mangle)]
 pub unsafe fn init_frames() {
+    let kernel_end = super::memory_map::physical_kernel_end();
     let mut map  = MUTEXED_FRAME_MAP.lock();
     unsafe {
-        let kernel_end_page = ((&super::memory_map::kernel_end as *const u8 as usize) + (PAGE_SIZE - 1)) / PAGE_SIZE;
-
+        let kernel_end_page = (kernel_end + (PAGE_SIZE - 1)) / PAGE_SIZE;
         for i in 0..kernel_end_page {
             map.alloc_frame(i, crate::processes::process::KERNEL_PID);
         }

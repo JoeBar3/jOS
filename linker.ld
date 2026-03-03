@@ -1,7 +1,7 @@
 ENTRY(_start)
 
 SECTIONS {
-    . = 0x80000;
+    . = 0xffff000000080000;
     __start = .;
     __start_text = .;
     .text : 
@@ -35,7 +35,6 @@ SECTIONS {
     }
     . = ALIGN(4096);
     __bss_end = .;
-    __bss_size = __bss_end - __bss_start;
     .bss.stack : ALIGN(4096)
     {
         KEEP(*(.bss.stack))

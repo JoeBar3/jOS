@@ -16,8 +16,13 @@ pub unsafe extern "C" fn kernel_main() -> ! {
         let temp: &str = utils::string_utils::convert_to_string(&memory::memory_map::kernel_end as *const u8 as u64, &mut buf);
         io::uart::write_string_uart(temp);
         io::uart::write_string_uart("\n");
+        let physical_kernel_end = memory::memory_map::physical_kernel_end();
+        let mut buf: [u8; 20] = [0; 20];
+        let temp: &str = utils::string_utils::convert_to_string(physical_kernel_end as u64, &mut buf);
+        io::uart::write_string_uart(temp);
+        io::uart::write_string_uart("\n");
         memory::memory::init_frames();
-        loop {
+        /*loop {
             let page = memory::memory::kalloc_frame();
             match page {
                 Some (addr) => {
@@ -32,7 +37,7 @@ pub unsafe extern "C" fn kernel_main() -> ! {
                 }
             }
         }
-        memory::memory::kfree_frame(4096 as *mut u8);
+       memory::memory::kfree_frame(4096 as *mut u8);
         let page = memory::memory::kalloc_frame();
         match page {
             Some (addr) => {
@@ -45,20 +50,21 @@ pub unsafe extern "C" fn kernel_main() -> ! {
                 io::uart::write_string_uart("Free failed!");
             }
         }
-        
+        */
         //io::uart::setup_uart_interrupts();
         //io::interrupts::enable_uart_interrupts();
         //io::interrupts::enable_interrupts();
-        enter_el0();
+        //enter_el0();
+        endless_loop();
     }
 }
 
 pub unsafe fn enter_el0() -> ! {
     unsafe {
+        //adrp x0, _stack_end_el0
+        //add x0, x0, #:lo12:_stack_end_el0
+        //msr SP_EL0, x0
         core::arch::asm!("
-        adrp x0, _stack_end_el0
-        add x0, x0, #:lo12:_stack_end_el0
-        msr SP_EL0, x0
         adr x0, el0_entry
         msr ELR_EL1, x0
         mov x0, 0x340
@@ -66,6 +72,10 @@ pub unsafe fn enter_el0() -> ! {
         eret
         ", options(noreturn));
     }
+}
+
+pub unsafe fn endless_loop() -> ! {
+    loop {}
 }
 
 #[unsafe(no_mangle)]

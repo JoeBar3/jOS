@@ -5,6 +5,20 @@
 // general purpose + link register + SP_EL0 (only for alignment purposes really)
 .equ CONTEXT_SIZE, (30*8) + 8 + 8
 
+// Page table entry values.
+.equ PTE_VALID,        (1 << 0)
+.equ PTE_TABLE,        (1 << 1) // Indicates table entry.
+.equ PTE_NORMAL_MEM,   (0 << 2) // MAIR Index 0 (normal memory).
+.equ PTE_DEVICE_MEM,   (1 << 2) // MAIR Index 1 (nGnRnE).
+.equ PTE_AF,           (1 << 10) // Access Flag, used to determine which memory to swap out.
+.equ PTE_PXN,          (1 << 53) // Privileged Execute Never.
+.equ PTE_UXN,          (1 << 54) // User Execute Never.
+
+// 16-bit AS (process IDs), 40-bit physical addr, 4KB page size TTBR1, Inner shareable TTBR1, Outer cacheable TTBR1,
+// Inner cacheable TTBR1, 48-bit virtual address TTBR1, 4KB page size TTBR0, Inner shareable TTBR0, 
+// Outer Cacheable TTBR0, Inner cacheable TTBRO0, 48-bit virtual address TTBR0.
+.equ TCR_VAL, (1 << 36) | (2 << 32) | (2 << 30) | (3 << 28) | (1 << 26) |(1 << 24) | (16 << 16)| (0 << 14) | (3 << 12) |(1 << 10) | (1 << 8)  | (16 << 0)
+
 _start:
     // Need to check if we are in EL3 (Qemu) or EL2.
     mrs x0, CurrentEL
@@ -26,11 +40,20 @@ _start:
     adr x0, _el2_start
     msr ELR_EL3, x0
     // Page Frame allocator is big so this is too far away for adr now.
-    adrp x0, _stack_end_el2
-    add x0, x0, #:lo12:_stack_end_el2
     eret
 
 _el2_start:
+    // Clear BSS (keeps page tables from being corrupted)
+    adrp x0, __bss_start
+    add x0, x0, #:lo12:__bss_start
+    adrp x1, __bss_end
+    add x1, x1, #:lo12:__bss_end
+bss_loop:    
+    cmp x0, x1
+    bge bss_cleared
+    str xzr, [x0], #8
+    b bss_loop
+bss_cleared:
     mrs x0, CurrentEL
     adr x0, _el2_vector
     msr VBAR_EL2, x0
@@ -38,26 +61,78 @@ _el2_start:
     mrs x0, HCR_EL2
     orr x0, x0, #(1<<31)
     msr HCR_EL2, x0
-    adr x0, _el1_start
+    ldr x0, =_el1_start
     // Set kernel to EL1 start point
     msr ELR_EL2, x0
     // Set EL1 sp
-    adrp x0, _stack_end_el1
-    add x0, x0, #:lo12:_stack_end_el1
+    ldr x0, =_stack_end_el1
     msr SP_EL1, x0
     // Set endianness, disable interrupts, set return to EL1
     mov x0, #0x3C5
     msr SPSR_EL2, x0
     mrs x0, CurrentEL
     mrs x0, CPACR_EL1
+    // Set 
+    mov x0, #0xFF
+    msr MAIR_EL1, x0
+    // Set 16-bit address space identifier, outer writeback cacheable,
+    // T0 4KB, T1 4KB, 
+    ldr x0, = TCR_VAL
+    msr TCR_EL1, x0
+    // Load page table addresses.
+    adrp x0, _top_level_kernel_table
+    adrp x1, _identity_table
+    adrp x2, _l1_kernel_table
+
+    // Set first entry in L0 table.
+    orr x3, x2, #0x3 // Flag for table entry
+    str x3, [x0]
+    str x3, [x1]
+
+    // Populate L1 blocks -- Pi 4
+    ldr x3, = (PTE_UXN | PTE_AF | PTE_NORMAL_MEM | PTE_VALID)
+    mov x4, xzr
+    mov x5, #2 // Qemu has 2GB Ram, so only mapping that.
+    mov x6, x2 // Copy table pointer.
+    mov x7, #(1<<30) // 1GB.
+
+normal_ram_loop:
+    orr x8, x4, x3 // Address || Flags
+    str x8, [x6], #8 // Increment 64-bits.
+    add x4, x4, x7 // 1GB.
+    sub x5, x5, 1
+    cbnz x5, normal_ram_loop
+
+    ldr x3, = (PTE_UXN | PTE_PXN | PTE_AF | PTE_DEVICE_MEM | PTE_VALID)
+    mov x4, #(1 << 31) | (1 << 30) // Move to 3GB range (where I/O space is).
+    orr x5, x4, x3 // Address || Flags
+    mov x6, x2
+    str x5, [x6, #0x18]
+
+    // Periph memory - Pi 4 address range (0xfe000000 - 0xffffffff)
+
+    /* Populate L1 blocks -- Pi 5
+    
+    */
+
+    // Set physical page addresses.
+    adrp x0, _top_level_kernel_table
+    msr TTBR1_EL1, x0
+    adrp x0, _identity_table
+    msr TTBR0_EL1, x0
+    dsb sy
+
+    // Enable mmu.
+    mov x0, #1
+    msr SCTLR_EL1, x0
+    isb
     // Don't want fp in the kernel, at least not in most of it.
     // orr x0, x0, #(0x3 << 20)
     // msr CPACR_EL1, x0
     eret
-    // do something about bss here
 
 _el1_start:
-    adr x0, _el1_vector
+    ldr x0, =_el1_vector
     msr VBAR_EL1, x0
     b kernel_main
 
@@ -306,17 +381,19 @@ _el1_fiq_lower_aarch32:
 _el1_serror_lower_aarch32:
     b _el1_serror_lower_aarch32
 
+.section ".bss"
+.balign 4096
+_top_level_kernel_table:
+    .space 4096
+_identity_table:
+    .space 4096
+_l1_kernel_table:
+    .space 4096
+
 // Come back and add padding between the stacks and some form of trap.
 .section ".bss.stack"
-.p2align 12
-_stack_start_el2:
-    .space 0x4000
-_stack_end_el2:
 .p2align 12
 _stack_start_el1:
     .space 0x4000
 _stack_end_el1:
 .p2align 12
-_stack_start_el0:
-    .space 0x4000
-_stack_end_el0:
