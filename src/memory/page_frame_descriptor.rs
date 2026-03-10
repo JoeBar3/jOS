@@ -3,7 +3,7 @@
 pub enum FrameState {
     Free,
     Used {
-        owner_pid: u32,
+        owner_pid: u16,
     }
 }
 
@@ -23,7 +23,7 @@ impl FrameDescriptor {
         matches!(self.state, FrameState::Free)
     }
 
-    pub fn allocate(&mut self, pid: u32) {
+    pub fn allocate(&mut self, pid: u16) {
         self.state = FrameState::Used { owner_pid: pid };
     }
 
@@ -31,7 +31,7 @@ impl FrameDescriptor {
         self.state = FrameState::Free;
     }
 
-    pub fn get_pid(&self) -> Option<u32> {
+    pub fn get_pid(&self) -> Option<u16> {
         match self.state {
             FrameState::Used { owner_pid } => Some(owner_pid),
             _ => None
@@ -52,7 +52,7 @@ impl FrameAllocator {
         }
     }
 
-    pub fn alloc_frame(&mut self, index: usize, pid: u32) {
+    pub fn alloc_frame(&mut self, index: usize, pid: u16) {
         self.frame_map[index].allocate(pid);
     }
 
@@ -64,7 +64,7 @@ impl FrameAllocator {
         self.frame_map[index].is_free()
     }
 
-    pub fn get_pid(&mut self, index: usize) -> Option<u32> {
+    pub fn get_pid(&mut self, index: usize) -> Option<u16> {
         self.frame_map[index].get_pid()
     }
 

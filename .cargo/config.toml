@@ -1,6 +1,9 @@
 [build]
 target = "aarch64-unknown-none.json"
 
+[unstable]
+build-std = ["core","alloc"]
+
 [target.aarch64-unknown-none]
 linker = "aarch64-elf-gcc"
 rustflags = [

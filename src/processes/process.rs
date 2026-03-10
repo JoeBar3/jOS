@@ -1,1 +1,1 @@
-pub const KERNEL_PID: u32 = 0;
+pub const KERNEL_PID: u16 = 0;

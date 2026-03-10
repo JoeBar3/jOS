@@ -112,7 +112,30 @@ normal_ram_loop:
     // Periph memory - Pi 4 address range (0xfe000000 - 0xffffffff)
 
     /* Populate L1 blocks -- Pi 5
-    
+    ldr x3, = (PTE_UXN | PTE_AF | PTE_NORMAL_MEM | PTE_VALID)
+    mov x4, xzr
+    mov x5, #8 // 8 GB Pi 4.
+    mov x6, x2 // Copy table pointer.
+    mov x7, #(1<<30) // 1GB.
+
+normal_ram_loop:
+    orr x8, x4, x3 // Address || Flags
+    str x8, [x6], #8 // Increment 64-bits.
+    add x4, x4, x7 // 1GB.
+    sub x5, x5, 1
+    cbnz x5, normal_ram_loop
+
+    // Local peripherals - 0x1040000000, 65th block 0x208
+    ldr x3, = (PTE_UXN | PTE_PXN | PTE_AF | PTE_DEVICE_MEM | PTE_VALID)
+    mov x6, x2
+    mov x4, #(65 << 30)
+    orr x5, x4, x3
+    str x5, [x6, 0x208]
+
+    // Pi 5 I/O space starts at 0x1f00000000, 124th block 0x3E0
+    mov x4, #(124 << 30)
+    orr x5, x4, x3 // Address || Flags
+    str x5, [x6, 0x3E0]
     */
 
     // Set physical page addresses.
