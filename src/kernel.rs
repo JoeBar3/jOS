@@ -9,6 +9,9 @@ mod io;
 mod utils;
 mod memory;
 mod processes;
+mod fs;
+mod syscalls;
+mod traps;
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kernel_main() -> ! {

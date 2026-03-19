@@ -25,7 +25,7 @@ impl BlockAllocator {
         }
 
         if self.current_page[index].is_null() || self.current_page_offset[index] == super::memory::PAGE_SIZE {
-            let page = super::memory::kalloc_frame(1, crate::processes::process::KERNEL_PID);
+            let page = super::memory::kalloc_frame(1, crate::processes::process_control_block::KERNEL_PID);
             match page {
                 Some(page_addr) => {self.current_page[index] = page_addr;
                 self.current_page_offset[index] = 0;},
@@ -66,7 +66,7 @@ unsafe impl core::alloc::GlobalAlloc for crate::utils::mutex::SimpleMutex<BlockA
             }
         }
         let num_pages = (amount + super::memory::PAGE_SIZE - 1) / PAGE_SIZE;
-        let res = kalloc_frame(num_pages, crate::processes::process::KERNEL_PID);
+        let res = kalloc_frame(num_pages, crate::processes::process_control_block::KERNEL_PID);
         match res {
             Some(addr) => return addr,
             None => return core::ptr::null_mut()

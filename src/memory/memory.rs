@@ -13,7 +13,7 @@ pub unsafe fn init_frames() {
     unsafe {
         let kernel_end_page = (kernel_end + (PAGE_SIZE - 1)) / PAGE_SIZE;
         for i in 0..kernel_end_page {
-            map.alloc_frame(i, crate::processes::process::KERNEL_PID);
+            map.alloc_frame(i, crate::processes::process_control_block::KERNEL_PID);
         }
     }
 }

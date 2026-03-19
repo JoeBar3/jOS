@@ -1,1 +1,0 @@
-pub const KERNEL_PID: u16 = 0;

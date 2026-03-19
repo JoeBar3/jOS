@@ -19,3 +19,7 @@ pub fn physical_kernel_end() -> usize {
     }
     val
 }
+
+pub fn k_phys_addr_to_virt_addr(addr: usize) -> usize {
+    KERNEL_VIRTUAL_ADDRESS_BASE + addr
+}

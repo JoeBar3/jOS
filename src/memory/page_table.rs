@@ -26,7 +26,10 @@ impl PageTableEntry {
         self.0 & 0xFFFC
     }
 
-     
+    pub fn top_level_table_first_row_user(&mut self) {
+         
+    }
+
 }
 
 #[repr(C, align(4096))]
@@ -39,5 +42,10 @@ impl PageTable {
         Self {
             rows: [PageTableEntry(0); 512],
         }
+    }
+
+    // Top level table for user mode
+    pub fn top_level_table(&mut self) {
+        //rows[0] = ;
     }
 }

@@ -2,8 +2,8 @@
 .globl _start
 .type _start, %function
 
-// general purpose + link register + SP_EL0 (only for alignment purposes really)
-.equ CONTEXT_SIZE, (30*8) + 8 + 8
+// general purpose + link register + sp + pc + xzr (padding) + ttbr0 + spsr
+.equ CONTEXT_SIZE, (30*8) + 8 + 8 + 8 + 8 + 8 + 8
 
 // Page table entry values.
 .equ PTE_VALID,        (1 << 0)
@@ -54,7 +54,48 @@ bss_loop:
     str xzr, [x0], #8
     b bss_loop
 bss_cleared:
-    mrs x0, CurrentEL
+    // Disable L1 Caches
+    mrs x0, SCTLR_EL1
+    bic x0, x0, #(0x1 << 2) // Disable D Cache.
+    msr SCTLR_EL1, x0
+
+    mov x0, #0x0 // X0 = Cache level
+set_cache_clear:
+    msr CSSELR_EL1, x0 // 0x0 for L1 Dcache 0x2 for L2 Dcache.
+    isb
+    mrs x4, CCSIDR_EL1 // Read Cache Size ID.
+    and x1, x4, #0x7
+    add x1, x1, #0x4 // x1 = Cache Line Size.
+    ldr x3, =0x7FFF
+    and x2, x3, x4, lsr #13 // x2 = Cache Set Number – 1.
+    ldr x3, =0x3FF
+    and x3, x3, x4, lsr #3 // x3 = Cache Associativity Number – 1.
+    clz w4, w3 // x4 = way position in the CISW instruction.
+
+    mov x5, #0 // x5 = way counter way_loop.
+way_loop:
+    mov x6, #0 // x6 = set counter set_loop.
+set_loop:
+    lsl x7, x5, x4
+    orr x7, x0, x7 // Set way.
+    lsl x8, x6, x1
+    orr x7, x7, x8 // Set set.
+    dc cisw, x7 // Clean and Invalidate cache line.
+    add x6, x6, #1 // Increment set counter.
+    cmp x6, x2 // Last set reached yet?
+    ble set_loop // If not, iterate set_loop,
+    add x5, x5, #1 // else, next way.
+    cmp x5, x3 // Last way reached yet?
+    ble way_loop // If not, iterate way_loop.
+
+    mov x1, #2
+    cmp x0, x1
+    beq cache_invalidated
+    mov x0, #2
+    b set_cache_clear
+
+cache_invalidated:
+    msr SCTLR_EL1, X0
     adr x0, _el2_vector
     msr VBAR_EL2, x0
     msr SCTLR_EL1, xzr
@@ -143,11 +184,16 @@ normal_ram_loop:
     msr TTBR1_EL1, x0
     adrp x0, _identity_table
     msr TTBR0_EL1, x0
-    dsb sy
 
-    // Enable mmu.
-    mov x0, #1
+    // Allow cache coherency
+    mrs x0, S3_1_C15_C2_1
+    orr x0, x0, #(1 << 6)
+    msr S3_1_C15_C2_1, x0
+
+    // Enable instruction cache, data cache, mmu.
+    ldr x0, = (1 << 12) | (1 << 2) | (1) 
     msr SCTLR_EL1, x0
+    dsb sy
     isb
     // Don't want fp in the kernel, at least not in most of it.
     // orr x0, x0, #(0x3 << 20)
@@ -356,9 +402,24 @@ _el1_irq_lower_aarch64:
     stp x28, x29, [sp, #16 * 14]
     mrs x0, SP_EL0
     stp x30, x0, [sp, #16 * 15]
+    mrs x0, ELR_EL1
+    mrs x1, TTBR0_EL1
+    stp x0, x1, [sp, #16 * 16]
+    mrs x0, SPSR_EL1
+    stp x0, xzr, [sp, #16 * 17]
+
+    // Load context into first arg
+    mov x0, sp
 
     bl direct_interrupts
 
+    mov sp, x0
+
+    ldp x0, x1, [sp, #16 * 17]
+    msr SPSR_EL1, x0
+    ldp x0, x1, [sp, #16 * 16]
+    msr TTBR0_EL1, x1
+    msr ELR_EL1, x0
     ldp x30, x0, [sp, #16 * 15]
     msr SP_EL0, x0
     ldp x28, x29, [sp, #16 * 14]
