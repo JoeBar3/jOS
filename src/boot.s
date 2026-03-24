@@ -413,7 +413,6 @@ _el1_sync_lower_aarch64:
     bl direct_sync_trap
 
     mov sp, x0
-
     ldp x0, x1, [sp, #16 * 18]
     msr FAR_EL1, x0
     ldp x0, x1, [sp, #16 * 17]
@@ -477,7 +476,8 @@ _el1_irq_lower_aarch64:
     bl direct_interrupts
 
     mov sp, x0
-
+    
+restore_context_irq:
     ldp x0, x1, [sp, #16 * 17]
     msr SPSR_EL1, x0
     ldp x0, x1, [sp, #16 * 16]

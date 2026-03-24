@@ -68,7 +68,7 @@ unsafe impl core::alloc::GlobalAlloc for crate::utils::mutex::SimpleMutex<BlockA
         let num_pages = (amount + super::memory::PAGE_SIZE - 1) / PAGE_SIZE;
         let res = kalloc_frame(num_pages, crate::processes::process_control_block::KERNEL_PID);
         match res {
-            Some(addr) => return addr,
+            Some(addr) => return super::memory_map::k_phys_addr_to_virt_addr(addr),
             None => return core::ptr::null_mut()
         }
     }
@@ -82,6 +82,6 @@ unsafe impl core::alloc::GlobalAlloc for crate::utils::mutex::SimpleMutex<BlockA
             }
         }
         let num_pages = (amount + super::memory::PAGE_SIZE - 1) / PAGE_SIZE;
-        kfree_frame(ptr, num_pages);
+        kfree_frame(super::memory_map::k_virt_addr_to_phys_addr(ptr), num_pages);
     }
 }

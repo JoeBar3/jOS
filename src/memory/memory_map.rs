@@ -23,3 +23,7 @@ pub fn physical_kernel_end() -> usize {
 pub fn k_phys_addr_to_virt_addr(addr: *mut u8) -> *mut u8 {
     (addr as usize + KERNEL_VIRTUAL_ADDRESS_BASE) as *mut u8
 }
+
+pub fn k_virt_addr_to_phys_addr(addr: *mut u8) -> *mut u8 {
+    (addr as usize - KERNEL_VIRTUAL_ADDRESS_BASE) as *mut u8
+}

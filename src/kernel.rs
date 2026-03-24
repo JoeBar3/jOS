@@ -26,56 +26,63 @@ pub unsafe extern "C" fn kernel_main() -> ! {
         unsafe { memory::memory::init_frames() };
         io::uart::write_string_uart("Memory successfully initialised.\n");
         
-        io::uart::write_string_uart("Initialising process table...\n");
-        let mut process_table_guard = processes::process_table::PROCCESS_TABLE.lock();
-        let process_table = &mut *process_table_guard;
-        *process_table = Some(processes::process_table::ProcessTable::new());
-        io::uart::write_string_uart("Process table successfully initialised.\n");
-
-        io::uart::write_string_uart("Initialising scheduler...\n");
-        let mut scheduler_guard = processes::scheduler::SCHEDULER.lock();
-        let scheduler = &mut *scheduler_guard;
-        *scheduler = Some(processes::scheduler::Scheduler::new());
-        io::uart::write_string_uart("Scheduler successfully initialised.\n");
-
+        let context: *mut processes::context::Context;
+        // In braces so locks are dropped.
         {
-            io::uart::write_string_uart("Initialising file system...\n");
-            let mut filesystem_guard = fs::file_system::FILE_SYSTEM.lock();
-            let filesystem = &mut *filesystem_guard;
-            *filesystem_guard = Some(fs::file_system::FileSystem::init() );
-            io::uart::write_string_uart("File system successfully initialised.\n");
+            io::uart::write_string_uart("Initialising process table...\n");
+            let mut process_table_guard = processes::process_table::PROCCESS_TABLE.lock();
+            let process_table = &mut *process_table_guard;
+            *process_table = Some(processes::process_table::ProcessTable::new());
+            io::uart::write_string_uart("Process table successfully initialised.\n");
+
+            io::uart::write_string_uart("Initialising scheduler...\n");
+            let mut scheduler_guard = processes::scheduler::SCHEDULER.lock();
+            let scheduler = &mut *scheduler_guard;
+            *scheduler = Some(processes::scheduler::Scheduler::new());
+            io::uart::write_string_uart("Scheduler successfully initialised.\n");
+
+            {
+                io::uart::write_string_uart("Initialising file system...\n");
+                let mut filesystem_guard = fs::file_system::FILE_SYSTEM.lock();
+                let filesystem = &mut *filesystem_guard;
+                *filesystem_guard = Some(fs::file_system::FileSystem::init() );
+                io::uart::write_string_uart("File system successfully initialised.\n");
+            }
+
+            // Load shell and drop into el0.
+            io::uart::write_string_uart("Initialising shell process...\n");
+            let mut shell_args: alloc::vec::Vec<alloc::string::String> = alloc::vec::Vec::new();
+            shell_args.push(SHELL_PATH.to_string());
+            io::uart::write_string_uart("Calling exec\n");
+            let shell_pcb = processes::process_control_block::ProcessControlBlock::exec(SHELL_PRIORITY, shell_args).unwrap();
+            io::uart::write_string_uart("Process successfully created.\n");
+
+            let shell_pid = shell_pcb.pid();
+            process_table.as_mut().unwrap().add_process(shell_pcb);
+            scheduler.as_mut().unwrap().set_running_and_priority(shell_pid, SHELL_PRIORITY);
+            io::uart::write_string_uart("Successfully scheduled process.\n");
+            context = process_table.as_mut().unwrap().process_context(shell_pid);
         }
 
-        // Load shell and drop into el0.
-        io::uart::write_string_uart("Initialising shell process...\n");
-        let mut shell_args: alloc::vec::Vec<alloc::string::String> = alloc::vec::Vec::new();
-        shell_args.push(SHELL_PATH.to_string());
-        io::uart::write_string_uart("Calling exec\n");
-        let shell_pcb = processes::process_control_block::ProcessControlBlock::exec(SHELL_PRIORITY, shell_args).unwrap();
-        io::uart::write_string_uart("Process successfully created.\n");
-
-        let shell_pid = shell_pcb.pid();
-        process_table.as_mut().unwrap().add_process(shell_pcb);
-        scheduler.as_mut().unwrap().set_running_and_priority(shell_pid, SHELL_PRIORITY);
-        io::uart::write_string_uart("Successfully scheduled process.\n");
-
         io::uart::write_string_uart("Entering user mode...\n");
-        unsafe { enter_el0() };
+        unsafe { enter_el0(context) };
 }
 
-pub unsafe fn enter_el0() -> ! {
+pub unsafe fn enter_el0(context: *mut processes::context::Context) -> ! {
     // Setup our stack pointer, registers and then restore context.
     unsafe {
         //adrp x0, _stack_end_el0
         //add x0, x0, #:lo12:_stack_end_el0
         //msr SP_EL0, x0
         core::arch::asm!("
-        adr x0, el0_entry
-        msr ELR_EL1, x0
-        mov x0, 0x340
-        msr SPSR_EL1, x0
-        eret
-        ", options(noreturn));
+        msr TTBR0_EL1, {ttbr0}
+        mov sp, {stack}
+        b restore_context_irq
+        ",
+        ttbr0 = in(reg) (*context).ttbr0(),
+        stack = in(reg) context, 
+        options(noreturn)
+    );
     }
 }
 

@@ -1,3 +1,5 @@
+use alloc::string::ToString;
+
 pub const KERNEL_PID: u16 = 0;
 pub const FORK_RET_VAL: u64 = 0;
 pub const STARTING_VIRT_ADDR: usize = 0x4000_0000;
@@ -28,7 +30,6 @@ impl ProcessControlBlock {
         let kernel_stack = crate::memory::memory_map::k_phys_addr_to_virt_addr(k_stack_phys);
 
         let kernel_stack_offset = crate::memory::memory::PAGE_SIZE;
-        crate::io::uart::write_string_uart("Creating context_ptr.\n");
         let context_ptr = unsafe {
             (kernel_stack.add(kernel_stack_offset) as *mut super::context::Context).sub(1)
         };
@@ -39,29 +40,25 @@ impl ProcessControlBlock {
 
         // Init page tables
         let addr = frame_tracker.alloc()?;
-        let l0_table_addr = addr as *mut crate::memory::page_table::PageTable;
-        context.set_ttbr0(((new_id as u64) << 48) | l0_table_addr as u64);
+        let l0_table_addr = crate::memory::memory_map::k_phys_addr_to_virt_addr(addr) as *mut crate::memory::page_table::PageTable;
+        let val = ((new_id as u64) << 48) | addr as u64;
+        context.set_ttbr0(val);
         let l0_table = unsafe { &mut *l0_table_addr };
 
-        crate::io::uart::write_string_uart("Root page table successfully created.\n");
+        let mut code_tracker: crate::memory::frame_tracker::FrameTracker = crate::memory::frame_tracker::FrameTracker::new(new_id);
 
         // Load data
         let file_sys_guard = crate::fs::file_system::FILE_SYSTEM.lock();
         let file_sys = file_sys_guard.as_ref()?;
-        crate::io::uart::write_string_uart("getting file_ptr\n");
         let (fptr, size) = file_sys.get_ptr(args.get(0)?)?;
-        crate::io::uart::write_string_uart("memcpy...\n");
-        crate::fs::file_system::copy_file_to_mem(fptr, &mut frame_tracker)?;
-
-        crate::io::uart::write_string_uart("Data successfully loaded.\n");
+        crate::fs::file_system::copy_file_to_mem(fptr, &mut code_tracker)?;
 
         // Setup page tables
         let mut virt_addr = STARTING_VIRT_ADDR;
-        let frames: alloc::vec::Vec<usize> = frame_tracker.frames_ref().iter().map(|frame| *frame as usize).collect();
 
         context.set_pc(virt_addr as u64);
-        for frame in frames{
-            l0_table.map(virt_addr, frame, &mut frame_tracker)?;
+        for frame in code_tracker.frames_ref().into_iter().map(|frame| *frame as usize) {
+            l0_table.map(virt_addr, frame, &mut frame_tracker, crate::memory::page_table::MappingType::READ_WRITE)?;
             virt_addr += crate::memory::memory::PAGE_SIZE;
         }
 
@@ -72,7 +69,7 @@ impl ProcessControlBlock {
 
         // Set up stack and args
         let sp_phys = frame_tracker.alloc()?;
-        l0_table.map(STACK_VIRT_ADDR, sp_phys as usize, &mut frame_tracker)?;
+        l0_table.map(STACK_VIRT_ADDR, sp_phys as usize, &mut frame_tracker, crate::memory::page_table::MappingType::READ_WRITE)?;
 
         let sp_kernel = crate::memory::memory_map::k_phys_addr_to_virt_addr(sp_phys);
         
@@ -108,8 +105,6 @@ impl ProcessControlBlock {
 
         unsafe { (sp_kernel.add(sp_offset + (argv_ptrs.len()*8)) as *mut usize).write(0); }
 
-        crate::io::uart::write_string_uart("Page Tables successfully initialised\n");
-
         // Argc
         context.set_x0(args.len() as u64);
         // Argv
@@ -120,6 +115,7 @@ impl ProcessControlBlock {
 
         // Commit changes.
         frame_tracker.clear();
+        code_tracker.clear();
         Some(Self {
             context: context_ptr,
             priority: priority,

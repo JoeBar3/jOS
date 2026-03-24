@@ -1,3 +1,4 @@
+const SPSR_VAL: u64 = 0x340; // Unmask IRQ
 // Don't need derivations, need to make sure this is aligned with interrupt stack order,
 // Just cast the sp into this!
 #[derive(Default, Clone, Copy)]
@@ -78,7 +79,7 @@ impl Context {
             sp_el0: 0, 
             pc: 0, 
             ttbr0: 0,
-            spsr: 0,
+            spsr: SPSR_VAL,
             _padding: 0
         }
     }
@@ -101,5 +102,13 @@ impl Context {
 
     pub fn set_sp_el0(&mut self, val: u64) {
         self.sp_el0 = val;
+    }
+
+    pub fn ttbr0(&self) -> u64 {
+        self.ttbr0
+    }
+
+    pub fn pc(&self) -> u64 {
+        self.pc
     }
 }

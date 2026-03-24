@@ -6,9 +6,11 @@ pub fn sys_read(trap_frame: &mut super::trap_frame::TrapFrame) {
 
 const WRITE_FAIL: u64 = !0;
 
+#[unsafe(no_mangle)]
 pub fn sys_write(trap_frame: &mut super::trap_frame::TrapFrame) {
     let mut scheduler_guard =crate::processes::scheduler::SCHEDULER.lock();
     let mut process_table_guard = crate::processes::process_table::PROCCESS_TABLE.lock();
+
     if let Some(scheduler) = &mut *scheduler_guard && let Some(process_table) = &mut *process_table_guard {
         let current_pid = scheduler.get_running();
         let current_pcb = process_table.process(current_pid);
@@ -26,6 +28,7 @@ pub fn sys_write(trap_frame: &mut super::trap_frame::TrapFrame) {
             trap_frame.set_x0(WRITE_FAIL);
             return;
         }
+
         if let Ok(fd) = file_descriptor {
             match *fd {
                 crate::fs::file_descriptor::FileDescriptor::ConsoleIn => {

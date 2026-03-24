@@ -47,6 +47,16 @@ impl PageTableEntry {
         self.0 = temp;
     }
 
+    pub fn populate_bottom_table_entry_el0_ro(&mut self, addr: u64) {
+        let temp = 0 | PTE_PXN | addr | PTE_nG | PTE_AF | PTE_RO | PTE_NORMAL_MEM | PTE_TABLE | PTE_VALID;
+        self.0 = temp;
+    }
+
+    pub fn populate_bottom_table_entry_el0_rw(&mut self, addr: u64) {
+        let temp = 0 | PTE_PXN | addr | PTE_nG | PTE_AF | PTE_RW | PTE_NORMAL_MEM | PTE_TABLE | PTE_VALID;
+        self.0 = temp;
+    }
+
     pub fn set_block_entry_ro(&mut self) {
         let temp = self.0 & PTE_WRITE_MASK;
         self.0 = temp | PTE_RO;
@@ -58,7 +68,7 @@ impl PageTableEntry {
     }
 
     pub fn set_address(&mut self, addr: u64) {
-        self.0 &= !addr;
+        self.0 &= !PTE_ADDR_MASK;
         self.0 |= addr;
     }
 
@@ -92,7 +102,7 @@ impl PageTable {
         self.rows[index] = val;
     }
 
-    pub fn map(&mut self, virt_addr: usize, phys_addr: usize, frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<()> {
+    pub fn map(&mut self, virt_addr: usize, phys_addr: usize, frame_tracker: &mut super::frame_tracker::FrameTracker, mapping_type: MappingType) -> Option<()> {
         let mut curr_table_ptr = self as *mut PageTable;
         
         for level in 0..3 {
@@ -112,7 +122,11 @@ impl PageTable {
 
         let entry = unsafe{ (*curr_table_ptr).get_entry(get_idx_from_addr(virt_addr, 3)) };
 
-        entry.populate_block_entry_el0(phys_addr as u64);
+        match mapping_type {
+            MappingType::READ_ONLY => { entry.populate_bottom_table_entry_el0_ro(phys_addr as u64); },
+
+            MappingType::READ_WRITE => { entry.populate_bottom_table_entry_el0_rw(phys_addr as u64); }
+        }
 
         Some(())
     }
@@ -135,4 +149,9 @@ pub fn setup_page_table_EL0(frame_tracker: &mut super::frame_tracker::FrameTrack
     }
 
     return Some(table_addr as u64);
+}
+
+pub enum MappingType {
+    READ_ONLY,
+    READ_WRITE,
 }

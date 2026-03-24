@@ -23,7 +23,7 @@ impl FrameTracker {
     }
 
     pub fn clear(&mut self) {
-        self.frames = alloc::vec::Vec::new();
+        self.frames.clear();
     }
 
     pub fn frames_ref(&self) -> &alloc::vec::Vec<*mut u8> {
