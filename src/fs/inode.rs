@@ -1,14 +1,14 @@
 // Points to the actual file data.
 pub struct Inode {
     pub data_ptr: &'static [u8],
-    pub size: usize,
+    pub permission: super::permissions::Permission,
 }
 
 impl Inode {
-    pub const fn new(new_data_ptr: &'static [u8], new_size: usize) -> Self {
+    pub const fn new(new_data_ptr: &'static [u8], new_size: usize, perm: super::permissions::Permission) -> Self {
         Self { 
             data_ptr: new_data_ptr,
-            size: new_size
+            permission: perm,
         }
     }
 
@@ -17,6 +17,10 @@ impl Inode {
     }
 
     pub fn size(&self) -> usize {
-        self.size
+        self.data_ptr.len()
+    }
+
+    pub fn perm(&self) -> super::permissions::Permission {
+        self.permission
     }
 }

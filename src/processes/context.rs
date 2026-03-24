@@ -87,6 +87,10 @@ impl Context {
         self.x0 = val;
     }
 
+    pub fn set_x1(&mut self, val: u64) {
+        self.x1 = val;
+    }
+
     pub fn set_pc(&mut self, val: u64) {
         self.pc = val;
     }

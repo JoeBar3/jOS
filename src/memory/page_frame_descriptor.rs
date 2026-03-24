@@ -4,6 +4,7 @@ pub enum FrameState {
     Free,
     Used {
         owner_pid: u16,
+        ref_count: u16,
     }
 }
 
@@ -24,7 +25,10 @@ impl FrameDescriptor {
     }
 
     pub fn allocate(&mut self, pid: u16) {
-        self.state = FrameState::Used { owner_pid: pid };
+        self.state = FrameState::Used{ 
+            owner_pid: pid,
+            ref_count: 1
+        };
     }
 
     pub fn free(&mut self) {
@@ -33,7 +37,7 @@ impl FrameDescriptor {
 
     pub fn get_pid(&self) -> Option<u16> {
         match self.state {
-            FrameState::Used { owner_pid } => Some(owner_pid),
+            FrameState::Used { owner_pid, ref_count: _ } => Some(owner_pid),
             _ => None
         }
     }

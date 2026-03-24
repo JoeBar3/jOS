@@ -14,6 +14,7 @@ pub const GIC_CPU_BASE_ADDR: u64 = GIC_BASE_ADDR + 0x2000;
 pub const GIC_CPU_CTRL: u64 = GIC_CPU_BASE_ADDR + 0x0;
 pub const GIC_CPU_PMR: u64 = GIC_CPU_BASE_ADDR + 0x4;
 pub const GIC_CPU_ACK: u64 = GIC_CPU_BASE_ADDR + 0xC;
+pub const GIC_CPU_END: u64 = GIC_CPU_BASE_ADDR + 0x10;
 
 pub const ENABLE_GIC_CTRL: u32 = 0x2;
 const UNMASK_ALL_INTERRUPTS: u32 = 0xFF;
@@ -40,9 +41,8 @@ pub unsafe extern "C" fn direct_interrupts(mut context: *mut crate::processes::c
         },
     }
 
-    context
-}
+    // Clear interrupt in GIC.
+    super::mmio::write_32(GIC_CPU_END, interrupt_num);
 
-pub fn clear_interrupt_and_return(interrupt_id: u32) {
-    // Do this later
+    context
 }

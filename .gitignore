@@ -1,3 +1,6 @@
 target
 kernel8.img
 .DS_Store
+*.o
+Makefile
+*.elf

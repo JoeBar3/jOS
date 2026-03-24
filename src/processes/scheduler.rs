@@ -68,6 +68,12 @@ impl Scheduler {
     pub fn get_running(&self) -> u16 {
         self.running
     }
+
+    // USE OTHER FUNCTIONS NORMALLY, FOR OUT OF TIME SLICE SWITCHING
+    pub fn set_running_and_priority(&mut self, pid: u16, priority: crate::processes::priority::Priority) {
+        self.running = pid;
+        self.running_priority = priority;
+    }
 }
 
 // IMPORTANT TO-DO - move these queues to the specific drivers, running needs to be one for each core if adding multicore later, remember to implement mutex in the kernel

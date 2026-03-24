@@ -1,3 +1,16 @@
+const PTE_VALID: u64 = 1;
+const PTE_TABLE: u64 = 1 << 1;
+const PTE_NORMAL_MEM: u64 = 0 << 2;
+const PTE_DEVICE_MEM: u64 = 1 << 2;
+const PTE_RW: u64 = 1 << 6;
+const PTE_RO: u64 = 3 << 6;
+const PTE_AF: u64 = 1 << 10;
+const PTE_nG: u64 = 1 << 11;
+const PTE_PXN: u64 = 1 << 53;
+const PTE_UXN: u64 = 1 << 54;
+
+const PTE_WRITE_MASK: u64 = 0xFFFF_FFFF_FFFF_FF3F;
+const PTE_ADDR_MASK: u64 = 0x0000_FFFF_FFFF_F000;
 
 
 #[repr(transparent)]
@@ -14,20 +27,47 @@ impl PageTableEntry {
         self.0 &= 0;
     }
 
-    pub fn create_valid_entry(&mut self, up_attrs:u64, addr: u64, lower_attrs:u64) {
-
-    }
-
     pub fn get_addr(&self) -> u64 {
-        self.0 & 0x0000_FFFF_FFFF_F000
+        self.0 & PTE_ADDR_MASK
     }
 
     pub fn get_up_attrs(&self) -> u64 {
         self.0 & 0xFFFC
     }
 
-    pub fn top_level_table_first_row_user(&mut self) {
-         
+    // Simply puts the address in and declares entry as valid
+    pub fn populate_table_entry_el0(&mut self, addr: u64) {
+        let temp = 0 | addr | PTE_TABLE | PTE_VALID;
+        self.0 = temp;
+    }
+
+    // Sets PXN, RO, Normal_mem, AF and nG
+    pub fn populate_block_entry_el0(&mut self, addr: u64) {
+        let temp = 0 | PTE_PXN | addr | PTE_nG | PTE_AF | PTE_RO | PTE_NORMAL_MEM | PTE_VALID;
+        self.0 = temp;
+    }
+
+    pub fn set_block_entry_ro(&mut self) {
+        let temp = self.0 & PTE_WRITE_MASK;
+        self.0 = temp | PTE_RO;
+    }
+
+    pub fn set_block_entry_rw(&mut self) {
+        let temp = self.0 & PTE_WRITE_MASK;
+        self.0 = temp | PTE_RW;
+    }
+
+    pub fn set_address(&mut self, addr: u64) {
+        self.0 &= !addr;
+        self.0 |= addr;
+    }
+
+    pub fn entry_ro(&self) -> bool {
+        (self.0 & !PTE_WRITE_MASK) == PTE_RO
+    }
+
+    pub fn valid(&self) -> bool {
+        self.0 & PTE_VALID != 0
     }
 
 }
@@ -44,8 +84,55 @@ impl PageTable {
         }
     }
 
-    // Top level table for user mode
-    pub fn top_level_table(&mut self) {
-        //rows[0] = ;
+    pub fn get_entry(&mut self, index: usize) -> &mut PageTableEntry {
+        &mut self.rows[index]
     }
+
+    pub fn set_entry(&mut self, index: usize, val: PageTableEntry) {
+        self.rows[index] = val;
+    }
+
+    pub fn map(&mut self, virt_addr: usize, phys_addr: usize, frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<()> {
+        let mut curr_table_ptr = self as *mut PageTable;
+        
+        for level in 0..3 {
+            let entry = unsafe{ (*curr_table_ptr).get_entry(get_idx_from_addr(virt_addr, level)) };
+
+            if !entry.valid() {
+                // Create a new table, add this entry.
+                let new_ptr = frame_tracker.alloc()?;
+                let virt_ptr = super::memory_map::k_phys_addr_to_virt_addr(new_ptr);
+                let virt_tab_ptr = virt_ptr as *mut PageTable;
+                unsafe { *virt_tab_ptr = PageTable::new() }
+                entry.populate_table_entry_el0(new_ptr as u64);
+            }
+
+            curr_table_ptr = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8) as *mut PageTable
+        }
+
+        let entry = unsafe{ (*curr_table_ptr).get_entry(get_idx_from_addr(virt_addr, 3)) };
+
+        entry.populate_block_entry_el0(phys_addr as u64);
+
+        Some(())
+    }
+}
+
+pub fn get_idx_from_addr(virt_addr: usize, level: usize) -> usize {
+    // Each table is 512 entries, requires 9 bits for indexing, addr from 
+    let shift = 12 + (3 - level) * 9;
+    ((virt_addr >> shift) & 0x1FF) as usize
+}
+
+pub fn setup_page_table_EL0(frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<u64> {
+    let frame_map_guard = crate::memory::memory::MUTEXED_FRAME_MAP.lock();
+    
+    let table_addr = frame_tracker.alloc()?;
+    let virt_table_addr = super::memory_map::k_phys_addr_to_virt_addr(table_addr);
+    let table = virt_table_addr as *mut PageTable;
+    unsafe{
+        *table = PageTable::new();
+    }
+
+    return Some(table_addr as u64);
 }

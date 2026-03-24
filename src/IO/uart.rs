@@ -51,8 +51,7 @@ pub fn uart_busy() -> bool {
     (super::mmio::read_32(UART_FLAGS) & UART_BUSY) > 0
 }
 
-fn write_char_uart(char: u8) {
-    // Consider changing this behaviour, also add validation!
+pub fn write_char_uart(char: u8) {
     super::mmio::write_32(UART_DATA, char as u32);
 }
 

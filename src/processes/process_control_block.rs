@@ -1,7 +1,8 @@
 pub const KERNEL_PID: u16 = 0;
 pub const FORK_RET_VAL: u64 = 0;
-pub static CURRENT_PID: crate::utils::mutex::SimpleMutex<u16> = crate::utils::mutex::SimpleMutex::new(1);
-pub static CURRENT_TID: crate::utils::mutex::SimpleMutex<u32> = crate::utils::mutex::SimpleMutex::new(1);
+pub const STARTING_VIRT_ADDR: usize = 0x4000_0000;
+pub const STACK_VIRT_ADDR: usize = 0x8000_0000;
+pub static CURRENT_ID: crate::utils::mutex::SimpleMutex<u16> = crate::utils::mutex::SimpleMutex::new(1);
 
 #[repr(C)]
 pub struct ProcessControlBlock {
@@ -9,29 +10,132 @@ pub struct ProcessControlBlock {
     priority: super::priority::Priority,
     state: ProcessState,
     pid: u16,
-    tid: u32,
-    phys_sp_el0: u64,
-    phys_sp_el1: u64
+    tid: u16,
+    file_descriptor_table: crate::fs::file_descriptor::FileDescriptorTable,
+    curr_virt_addr: u64
 }
 
 impl ProcessControlBlock {
-    pub const fn new(new_priority: super::priority::Priority, new_pid: u16, new_tid: u32, sp_el0: u64, sp_el1: u64) -> Self {
-        Self {
-            context: core::ptr::null_mut(),// bug
-            priority: new_priority, 
-            state: ProcessState::Ready,
-            pid: new_pid,
-            tid: new_tid,
-            phys_sp_el0: sp_el0,
-            phys_sp_el1: sp_el1
+    pub fn exec(priority: super::priority::Priority, args: alloc::vec::Vec<alloc::string::String>) -> Option<Self> {
+        let mut id_guard = CURRENT_ID.lock();
+        let new_id = *id_guard;
+
+        // Init frame tracker
+        let mut frame_tracker: crate::memory::frame_tracker::FrameTracker = crate::memory::frame_tracker::FrameTracker::new(new_id);
+
+        // Init context (on kernel stack)
+        let k_stack_phys = frame_tracker.alloc()?;
+        let kernel_stack = crate::memory::memory_map::k_phys_addr_to_virt_addr(k_stack_phys);
+
+        let kernel_stack_offset = crate::memory::memory::PAGE_SIZE;
+        crate::io::uart::write_string_uart("Creating context_ptr.\n");
+        let context_ptr = unsafe {
+            (kernel_stack.add(kernel_stack_offset) as *mut super::context::Context).sub(1)
+        };
+
+        unsafe {*context_ptr = super::context::Context::new()}
+
+        let context = unsafe { &mut *context_ptr };
+
+        // Init page tables
+        let addr = frame_tracker.alloc()?;
+        let l0_table_addr = addr as *mut crate::memory::page_table::PageTable;
+        context.set_ttbr0(((new_id as u64) << 48) | l0_table_addr as u64);
+        let l0_table = unsafe { &mut *l0_table_addr };
+
+        crate::io::uart::write_string_uart("Root page table successfully created.\n");
+
+        // Load data
+        let file_sys_guard = crate::fs::file_system::FILE_SYSTEM.lock();
+        let file_sys = file_sys_guard.as_ref()?;
+        crate::io::uart::write_string_uart("getting file_ptr\n");
+        let (fptr, size) = file_sys.get_ptr(args.get(0)?)?;
+        crate::io::uart::write_string_uart("memcpy...\n");
+        crate::fs::file_system::copy_file_to_mem(fptr, &mut frame_tracker)?;
+
+        crate::io::uart::write_string_uart("Data successfully loaded.\n");
+
+        // Setup page tables
+        let mut virt_addr = STARTING_VIRT_ADDR;
+        let frames: alloc::vec::Vec<usize> = frame_tracker.frames_ref().iter().map(|frame| *frame as usize).collect();
+
+        context.set_pc(virt_addr as u64);
+        for frame in frames{
+            l0_table.map(virt_addr, frame, &mut frame_tracker)?;
+            virt_addr += crate::memory::memory::PAGE_SIZE;
         }
+
+        // Check stack and code don't collide.
+        if virt_addr >= STACK_VIRT_ADDR {
+            return None;
+        }
+
+        // Set up stack and args
+        let sp_phys = frame_tracker.alloc()?;
+        l0_table.map(STACK_VIRT_ADDR, sp_phys as usize, &mut frame_tracker)?;
+
+        let sp_kernel = crate::memory::memory_map::k_phys_addr_to_virt_addr(sp_phys);
+        
+        let sp = virt_addr + crate::memory::memory::PAGE_SIZE;
+
+        let mut sp_offset = 4096;
+        let mut argv_ptrs = alloc::vec::Vec::new();
+
+        for arg in args.iter() {
+            let bytes = arg.as_bytes();
+            let len = bytes.len() + 1;
+            sp_offset -= len;
+
+            unsafe  {
+                // Copy bytes.
+                core::ptr::copy_nonoverlapping(bytes.as_ptr(), sp_kernel.add(sp_offset), bytes.len());
+                // Add null terminator.
+                sp_kernel.add(sp_offset + bytes.len()).write(0);
+            }
+
+            argv_ptrs.push(STACK_VIRT_ADDR + sp_offset);
+        }
+
+        // AArch64 requires 16-byte alignment.
+        sp_offset -= sp_offset % 16;
+
+        // Push argv array, ends with null.
+        sp_offset -= (argv_ptrs.len() + 1) * 8;
+
+        for (i, &user_string_addr) in argv_ptrs.iter().enumerate() {
+            unsafe { (sp_kernel.add(sp_offset + (i*8)) as *mut usize).write(user_string_addr); }
+        }
+
+        unsafe { (sp_kernel.add(sp_offset + (argv_ptrs.len()*8)) as *mut usize).write(0); }
+
+        crate::io::uart::write_string_uart("Page Tables successfully initialised\n");
+
+        // Argc
+        context.set_x0(args.len() as u64);
+        // Argv
+        context.set_x1((STACK_VIRT_ADDR + sp_offset) as u64);
+        context.set_sp_el0((STACK_VIRT_ADDR + sp_offset) as u64);
+
+        *id_guard += 1;
+
+        // Commit changes.
+        frame_tracker.clear();
+        Some(Self {
+            context: context_ptr,
+            priority: priority,
+            state: ProcessState::Ready,
+            pid: new_id,
+            tid: new_id,
+            file_descriptor_table: crate::fs::file_descriptor::FileDescriptorTable::init(),
+            curr_virt_addr: virt_addr as u64,
+        })
     }
 
-    pub fn fork(&mut self, new_priority: super::priority::Priority, new_pid: u16, new_tid: u32, sp_el0: u64, sp_el1: u64) -> ProcessControlBlock {
-        let mut newContext = self.context.clone();
+    /*pub fn fork(&mut self, new_priority: super::priority::Priority, new_pid: u16, new_tid: u32, sp_el0: u64, sp_el1: u64) -> ProcessControlBlock {
+        let mut new_context = self.context.clone();
         unsafe {
             // Forked process returns 0.
-            (*newContext).set_x0(FORK_RET_VAL);
+            (*new_context).set_x0(FORK_RET_VAL);
             // Return forked process PID.
             (*self.context).set_x0(new_pid as u64);
         }
@@ -41,38 +145,43 @@ impl ProcessControlBlock {
         // Setup new stack.
 
         ProcessControlBlock {
-            context: newContext, 
+            context: new_context, 
             priority: new_priority,
             state: ProcessState::Ready, 
             pid: new_pid, 
             tid: new_tid,
-            phys_sp_el0: sp_el0,
-            phys_sp_el1: sp_el1
         }
     }
 
     pub fn thread(&self, thread_fn_start: *const u8, thread_args: *mut u8, new_tid: u32, sp_el0: u64, sp_el1: u64) -> ProcessControlBlock {
-        let mut newContext = self.context.clone();
+        let mut new_context = self.context.clone();
         unsafe {
             // Forked process returns 0.
-            (*newContext).set_x0(thread_args as u64);
+            (*new_context).set_x0(thread_args as u64);
             // Return forked process PID.
-            (*newContext).set_pc(thread_fn_start as u64);
+            (*new_context).set_pc(thread_fn_start as u64);
         }
         // Setup new stack.
+
         ProcessControlBlock {
-            context: newContext, 
+            context: new_context, 
             priority: self.priority,
             state: ProcessState::Ready, 
             pid: self.pid, 
             tid: new_tid,
-            phys_sp_el0: sp_el0,
-            phys_sp_el1: sp_el1
         }
+    }*/
+
+    pub fn exit(&mut self) {
+        // Clean up page tables, stacks, and any threads.
     }
 
-    pub fn kill(&mut self) {
-        // Clean up page tables, stacks, and any threads.
+    pub fn thread_join(&mut self) {
+
+    }
+
+    pub fn fork_join(&mut self) {
+
     }
 
     pub fn pid(&self) -> u16 {
@@ -89,6 +198,10 @@ impl ProcessControlBlock {
 
     pub fn context(&self) -> *mut super::context::Context {
         self.context
+    }
+
+    pub fn mut_file_descriptor_table(&mut self) -> &mut crate::fs::file_descriptor::FileDescriptorTable {
+        &mut self.file_descriptor_table
     }
 }
 

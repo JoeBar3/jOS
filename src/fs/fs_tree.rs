@@ -1,5 +1,3 @@
-use core::slice::SliceIndex;
-
 // Represents the file system hierarchy.
 pub struct FSTreeNode {
     pub name: alloc::string::String,
@@ -31,8 +29,8 @@ impl FSTreeNode {
         self.inode_idx = inode_idx.into();
     }
 
-    pub fn child_idx(&self, name: alloc::string::String) -> Option<&usize> {
-        self.children_idxs.get(&name)
+    pub fn child_idx(&self, name: &str) -> Option<&usize> {
+        self.children_idxs.get(name)
     }
 
     pub fn parent_idx(&self) -> Option<usize> {
