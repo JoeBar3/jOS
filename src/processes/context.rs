@@ -1,4 +1,4 @@
-const SPSR_VAL: u64 = 0x340; // Unmask IRQ
+const SPSR_VAL: u64 = 0x340;
 // Don't need derivations, need to make sure this is aligned with interrupt stack order,
 // Just cast the sp into this!
 #[derive(Default, Clone, Copy)]

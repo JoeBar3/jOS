@@ -34,8 +34,18 @@ int _execve(char *name, char **argv, char **env) {
 }
 
 int _fork() {
-    errno = EAGAIN;
-    return -1;
+    int ret;
+
+    asm volatile (
+        "mov x8, #6\n"
+        "svc #0\n"
+        "mov %0, x0\n"
+        : "=r" (ret)
+        :
+        : "x8", "x0"
+    );
+
+    return ret;
 }
 
 int _fstat(int file, struct stat *st) {
@@ -81,7 +91,21 @@ int _open(const char *name, int flags, ...) {
 }
 
 int _read(int file, char *ptr, int len) {
-    return 0;
+    int ret;
+
+    asm volatile (
+        "mov x0, %1\n"
+        "mov x1, %2\n"
+        "mov x2, %3\n"
+        "mov x8, #0\n"
+        "svc #0\n"
+        "mov %0, x0\n"
+        : "=r" (ret)
+        : "r" (file), "r" (ptr), "r" (len)
+        : "x0", "x1", "x2", "x8", "memory"
+    );
+
+    return ret;
 }
 
 caddr_t _sbrk(int incr) {

@@ -200,6 +200,8 @@ normal_ram_loop:
     // Don't want fp in the kernel, at least not in most of it.
     // orr x0, x0, #(0x3 << 20)
     // msr CPACR_EL1, x0
+    mov x0, #3
+    msr CNTHCTL_EL2, x0
     eret
 
 _el1_start:
@@ -344,7 +346,6 @@ _el2_serror_lower_aarch32:
     b _el2_serror_lower_aarch32
 
 
-
 .balign 0x800
 _el1_vector:
 _el1_sync_current_sp0:
@@ -368,6 +369,7 @@ _el1_sync_current:
 
 .balign 0x80
 _el1_irq_current:
+    msr daifset, #2
     b _el1_irq_current
 
 .balign 0x80
@@ -380,7 +382,7 @@ _el1_serror_current:
 
 .balign 0x80
 _el1_sync_lower_aarch64:
-    sub sp, sp, CONTEXT_SIZE
+    sub sp, sp, TRAP_CONTEXT_SIZE
     stp x0, x1, [sp, #16 * 0]
     stp x2, x3, [sp, #16 * 1]
     stp x4, x5, [sp, #16 * 2]
@@ -439,7 +441,7 @@ _el1_sync_lower_aarch64:
     ldp x2, x3, [sp, #16 * 1]
     ldp x0, x1, [sp, #16 * 0]
 
-    add sp, sp, CONTEXT_SIZE
+    add sp, sp, TRAP_CONTEXT_SIZE
 _trap_return_to_el0:
     eret
 

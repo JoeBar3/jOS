@@ -13,7 +13,7 @@ const GIC_DIST_ICFGR_TIMER: u64 = super::interrupts::GIC_DIST_BASE_ADDR + 0xC00 
 
 const TIMER_LEVEL_TRIGGERED_MASK: u32 = 0xCFFFFFFF;
 const MASK_TIMER_PRIORITY: u32 = 0xFF00FFFF;
-const TIMER_PRIORITY: u32 = 0xFE0000;
+const TIMER_PRIORITY: u32 = 0x100000;
 const TIMER_ENABLE_GROUP_1: u32 = 1<<30;
 
 const TIMER_INTERRUPT_ID: u32 = 30;
@@ -43,18 +43,19 @@ pub fn enable_timer_interrupts_gic() {
 
     // Enable forwarding of the TIMER interrupt.
     super::mmio::write_32(GIC_DIST_ISENABLER_TIMER, TIMER_ENABLE_GROUP_1);
+
+    super::mmio::write_32(super::interrupts::GIC_DIST_BASE_ADDR + 0x280, 1 << 30);
 }
 
 // TRY AND GET THIS VAL AS A RUST CONST!
 pub fn set_timer_timeslice() {
-    // TODO: MAKE INTERRUPT ADD TO CVAL EACH TIME.
     unsafe{
         // 50ms (1/20th)
         core::arch::asm!("
         mrs x9, CNTFRQ_EL0
         mov x10, #20
         udiv x9, x9, x10
-        msr CNTP_CVAL_EL0, x9
+        msr CNTP_TVAL_EL0, x9
         ",
         out("x9") _,
         out("x10") _,
@@ -90,5 +91,8 @@ pub fn handle_context_switch(context: *mut crate::processes::context::Context) -
 
     current_pid = scheduler.get_running();
 
+    set_timer_timeslice();
+
     process_table.process_context(current_pid)
+
 }

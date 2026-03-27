@@ -51,7 +51,7 @@ impl Scheduler {
             if let Some(pid) = queue.pop_front() {
                 self.running = pid;
                 self.running_priority = super::priority::Priority::from_usize(index);
-                return;
+                break;
             }
         }
         // If no process, just keep the same process.

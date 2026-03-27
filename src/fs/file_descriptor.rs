@@ -1,5 +1,6 @@
 const FD_TABLE_MAX: usize = 64;
 
+#[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct FileDescriptorTable {
     table: [Option<FileDescriptor>; FD_TABLE_MAX]

@@ -16,7 +16,7 @@ pub struct ProcessControlBlock {
     file_descriptor_table: crate::fs::file_descriptor::FileDescriptorTable,
     next_virt_addr: u64,
     current_heap_increment: u64,
-    l0_phys: *mut crate::memory::page_table::PageTable,
+    l0_virt: *mut crate::memory::page_table::PageTable,
 }
 
 impl ProcessControlBlock {
@@ -28,10 +28,10 @@ impl ProcessControlBlock {
         let mut frame_tracker: crate::memory::frame_tracker::FrameTracker = crate::memory::frame_tracker::FrameTracker::new(new_id);
 
         // Init context (on kernel stack)
-        let k_stack_phys = frame_tracker.alloc()?;
+        let k_stack_phys = frame_tracker.alloc_cont(4)?;
         let kernel_stack = crate::memory::memory_map::k_phys_addr_to_virt_addr(k_stack_phys);
 
-        let kernel_stack_offset = crate::memory::memory::PAGE_SIZE;
+        let kernel_stack_offset = crate::memory::memory::PAGE_SIZE * 4;
         let context_ptr = unsafe {
             (kernel_stack.add(kernel_stack_offset) as *mut super::context::Context).sub(1)
         };
@@ -125,33 +125,57 @@ impl ProcessControlBlock {
             file_descriptor_table: crate::fs::file_descriptor::FileDescriptorTable::init(),
             next_virt_addr: virt_addr as u64,
             current_heap_increment: virt_addr as u64,
-            l0_phys: l0_table_addr,
+            l0_virt: l0_table_addr ,
         })
     }
 
-    /*pub fn fork(&mut self, new_priority: super::priority::Priority, new_pid: u16, new_tid: u32, sp_el0: u64, sp_el1: u64) -> ProcessControlBlock {
-        let mut new_context = self.context.clone();
-        unsafe {
-            // Forked process returns 0.
-            (*new_context).set_x0(FORK_RET_VAL);
-            // Return forked process PID.
-            (*self.context).set_x0(new_pid as u64);
-        }
+    pub fn fork(&mut self, context: *mut super::context::Context) -> Option<ProcessControlBlock> {
+        self.context = context;
+        let mut id_guard = CURRENT_ID.lock();
+        let new_id = *id_guard;
+        
+        let mut frame_tracker = crate::memory::frame_tracker::FrameTracker::new(new_id);
+
+        let k_stack_phys = frame_tracker.alloc_cont(4)?;
+        let kernel_stack = crate::memory::memory_map::k_phys_addr_to_virt_addr(k_stack_phys);
+
+        let kernel_stack_offset = crate::memory::memory::PAGE_SIZE * 4;
+        let new_context = unsafe {
+            (kernel_stack.add(kernel_stack_offset) as *mut super::context::Context).sub(1)
+        };
+
+        unsafe { (*new_context) = (*self.context).clone(); }
+        let new_context_ref = unsafe { &mut *new_context };
+        // Forked process returns 0.
+        new_context_ref.set_x0(FORK_RET_VAL);
+        // Return forked process PID.
+        unsafe { (*self.context).set_x0(new_id as u64) };
 
         // Setup page tables.
+        let original_l0 = unsafe { &*(self.l0_virt as *mut crate::memory::page_table::PageTable)};
+        let new_l0_phys = crate::memory::page_table::setup_page_table_el0(&mut frame_tracker)?;
 
-        // Setup new stack.
+        let new_l0_virt = unsafe { &mut *(crate::memory::memory_map::k_phys_addr_to_virt_addr(new_l0_phys as *mut u8) as *mut crate::memory::page_table::PageTable)};
 
-        ProcessControlBlock {
+        original_l0.clone_tables(new_l0_virt, &mut frame_tracker)?;
+        unsafe { (*new_context).set_ttbr0(((new_id as u64) << 48) | new_l0_phys); }
+
+        frame_tracker.clear();
+        *id_guard += 1;
+        Some (ProcessControlBlock {
             context: new_context, 
-            priority: new_priority,
+            priority: self.priority,
             state: ProcessState::Ready, 
-            pid: new_pid, 
-            tid: new_tid,
-        }
+            pid: new_id, 
+            tid: new_id,
+            file_descriptor_table: self.file_descriptor_table.clone(),
+            next_virt_addr: self.next_virt_addr,
+            current_heap_increment: self.current_heap_increment,
+            l0_virt: new_l0_virt,
+        })
     }
 
-    pub fn thread(&self, thread_fn_start: *const u8, thread_args: *mut u8, new_tid: u32, sp_el0: u64, sp_el1: u64) -> ProcessControlBlock {
+    /*pub fn thread(&self, thread_fn_start: *const u8, thread_args: *mut u8, new_tid: u32, sp_el0: u64, sp_el1: u64) -> ProcessControlBlock {
         let mut new_context = self.context.clone();
         unsafe {
             // Forked process returns 0.
@@ -172,6 +196,10 @@ impl ProcessControlBlock {
 
     pub fn exit(&mut self) {
         // Clean up page tables, stacks, and any threads.
+        let l0 = unsafe { &mut *(self.l0_virt as *mut crate::memory::page_table::PageTable)};
+        l0.free_tables();
+        crate::memory::memory::kfree_frame(crate::memory::memory_map::k_virt_addr_to_phys_addr(self.l0_virt as *mut u8), 1);
+        self.state = ProcessState::Zombie
     }
 
     pub fn thread_join(&mut self) {
@@ -219,7 +247,7 @@ impl ProcessControlBlock {
     }
 
     pub fn get_l0_table(&mut self) -> &mut crate::memory::page_table::PageTable {
-        unsafe { &mut (*self.l0_phys) }
+        unsafe { &mut (*self.l0_virt) }
     }
 }
 

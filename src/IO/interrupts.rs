@@ -16,7 +16,7 @@ pub const GIC_CPU_PMR: u64 = GIC_CPU_BASE_ADDR + 0x4;
 pub const GIC_CPU_ACK: u64 = GIC_CPU_BASE_ADDR + 0xC;
 pub const GIC_CPU_END: u64 = GIC_CPU_BASE_ADDR + 0x10;
 
-pub const ENABLE_GIC_CTRL: u32 = 0x2;
+pub const ENABLE_GIC_CTRL: u32 = 0x3;
 const UNMASK_ALL_INTERRUPTS: u32 = 0xFF;
 const INTERRUPT_ID_MASK: u32 = 0x3FF; // Ignoring CPUID, because we are only using 1 core.
 

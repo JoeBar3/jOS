@@ -22,6 +22,12 @@ impl FrameTracker {
         Some(frame_addr)
     }
 
+    pub fn alloc_cont(&mut self, num: usize) -> Option<*mut u8> {
+        let frame_addr = kalloc_frame(num, self.pid)?;
+        self.frames.push(frame_addr);
+        Some(frame_addr)
+    }
+
     pub fn clear(&mut self) {
         self.frames.clear();
     }

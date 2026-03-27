@@ -63,6 +63,11 @@ pub unsafe extern "C" fn kernel_main() -> ! {
             context = process_table.as_mut().unwrap().process_context(shell_pid);
         }
 
+        io::timer::enable_timer_interrupts_gic();
+        io::timer::set_timer_timeslice();
+        //io::timer::enable_timer();
+        io::interrupts::enable_interrupts();
+
         io::uart::write_string_uart("Entering user mode...\n");
         unsafe { enter_el0(context) };
 }
@@ -70,9 +75,6 @@ pub unsafe extern "C" fn kernel_main() -> ! {
 pub unsafe fn enter_el0(context: *mut processes::context::Context) -> ! {
     // Setup our stack pointer, registers and then restore context.
     unsafe {
-        //adrp x0, _stack_end_el0
-        //add x0, x0, #:lo12:_stack_end_el0
-        //msr SP_EL0, x0
         core::arch::asm!("
         msr TTBR0_EL1, {ttbr0}
         mov sp, {stack}

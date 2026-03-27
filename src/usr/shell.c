@@ -1,28 +1,57 @@
 #include <unistd.h>
 #include <stdlib.h>
 
+void yield() {
+    asm volatile (
+        "mov x8, #7\n"
+        "svc #0\n"
+        : 
+        : 
+        : "memory"
+    );
+}
+
 int main(int argc, char* argv[]) {
-    //write(STDOUT_FILENO, "Bakhshov\n", 10);
-    char* bakhshov_buffer = malloc(9 * sizeof(char));
-    write(STDOUT_FILENO, "Malloc Call\n", 13);
-    if (bakhshov_buffer == NULL) {
-        write(STDOUT_FILENO, "No Bakhsov buffer\n", 19);
-        return 1;
+    write(STDOUT_FILENO, "Welcome to the demo program!\nPlease enter a number: ", 53);
+
+    char* num = malloc(3 * sizeof(char));
+    if (num == NULL) {
+        write(STDOUT_FILENO, "Problem with malloc\n", 21);
+        return 0;
     }
 
-    bakhshov_buffer[0] = 'B';
-    bakhshov_buffer[1] = 'a';
-    bakhshov_buffer[2] = 'k';
-    bakhshov_buffer[3] = 'h';
-    bakhshov_buffer[4] = 's';
-    bakhshov_buffer[5] = 'h';
-    bakhshov_buffer[6] = 'o';
-    bakhshov_buffer[7] = 'v';
-    bakhshov_buffer[8] = '\n';
-    bakhshov_buffer[9] = 0;
-    
+    read(STDIN_FILENO, num, 1);
+    num[1] = '\n';
+    num[2] = 0;
 
-    write(STDOUT_FILENO, bakhshov_buffer, 10);
+    write(STDOUT_FILENO, num, 3);
+
+    int num_iterations = ( *num) - '0';
+
+    int pid = fork();
+    if (pid == 0) {
+        write(STDOUT_FILENO, "Hello I am the forked process!\n", 32);
+
+        for (int i = 0; i < num_iterations; i++) {
+            write(STDOUT_FILENO, "Forked iteration.\n", 19);
+            yield();
+        }
+
+        write(STDOUT_FILENO, "Forked done!\n", 14);
+        yield();
+        while (1);
+    } else {
+        write(STDOUT_FILENO, "Hello I am the original process!\n", 34);
+
+        for (int i = 0; i < num_iterations; i++) {
+            write(STDOUT_FILENO, "Original iteration.\n", 21);
+            yield();
+        }
+
+        write(STDOUT_FILENO, "Original done!\n", 16);
+        yield();
+        while (1);
+    }
 
     return 0;
 }

@@ -2,7 +2,7 @@ use alloc::string::ToString;
 
 const SBRK_FAIL: u64 = !0;
 
-pub fn sys_sbrk(trap_frame: &mut super::trap_frame::TrapFrame) {
+pub fn sys_sbrk(trap_frame: &mut super::trap_frame::TrapFrame) -> &mut super::trap_frame::TrapFrame {
     let mut scheduler_guard =crate::processes::scheduler::SCHEDULER.lock();
     let mut process_table_guard = crate::processes::process_table::PROCCESS_TABLE.lock();
 
@@ -13,23 +13,16 @@ pub fn sys_sbrk(trap_frame: &mut super::trap_frame::TrapFrame) {
         let mut next_virt_addr = current_pcb.next_virt_addr();
         let increment = trap_frame.x0();
 
-        crate::io::uart::write_string_uart(&trap_frame.x0().to_string());
-        crate::io::uart::write_char_uart('\n' as u8);
-        crate::io::uart::write_string_uart(&heap_offset.to_string());
-        crate::io::uart::write_char_uart('\n' as u8);
-        crate::io::uart::write_string_uart(&next_virt_addr.to_string());
-        crate::io::uart::write_char_uart('\n' as u8);
         if increment == 0 {
             trap_frame.set_x0(heap_offset);
-            crate::io::uart::write_string_uart(&trap_frame.x0().to_string());
-            return;
+            return trap_frame;
         }
 
         let new_heap_offset = heap_offset + increment;
 
         if new_heap_offset >= crate::processes::process_control_block::STACK_VIRT_ADDR as u64 {
             trap_frame.set_x0(SBRK_FAIL);
-            return;
+            return trap_frame;
         }
 
         let l0_tab = current_pcb.get_l0_table();
@@ -43,7 +36,7 @@ pub fn sys_sbrk(trap_frame: &mut super::trap_frame::TrapFrame) {
                     virt_addrs.push(next_virt_addr);
                     next_virt_addr += crate::memory::memory::PAGE_SIZE as u64;
                 }
-                None => { trap_frame.set_x0(SBRK_FAIL); return; }
+                None => { trap_frame.set_x0(SBRK_FAIL); return trap_frame; }
             }
         }
         let frames = frame_tracker.frames_ref().clone();
@@ -65,10 +58,8 @@ pub fn sys_sbrk(trap_frame: &mut super::trap_frame::TrapFrame) {
         current_pcb.set_current_heap_increment(new_heap_offset);
         current_pcb.set_next_virt_addr(next_virt_addr);
         trap_frame.set_x0(heap_offset);
-        crate::io::uart::write_string_uart(&trap_frame.x0().to_string());
-        crate::io::uart::write_char_uart('\n' as u8);
-
     } else {
         trap_frame.set_x0(SBRK_FAIL);
     }
+    trap_frame
 }

@@ -153,6 +153,71 @@ impl PageTable {
         Some(())
     
     }
+
+    pub fn clone_tables(&self, page_table: &mut PageTable, frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<()> {
+        self.clone_tables_helper(page_table, 0, frame_tracker)?;
+        Some(())
+    }
+
+    fn clone_tables_helper(&self, page_table: *mut PageTable, level: usize, frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<()> {
+        for i in 0..512 {
+            let entry = self.rows[i];
+            if !entry.valid() {
+                continue;
+            }
+
+            unsafe {
+                if level < 3 {
+                    let new_tab_phys = frame_tracker.alloc()?;
+                    let new_tab_virt = super::memory_map::k_phys_addr_to_virt_addr(new_tab_phys) as *mut PageTable;
+
+                    *new_tab_virt = PageTable::new();
+
+                    let next_tab = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8) as *const PageTable;
+
+                    (*next_tab).clone_tables_helper(new_tab_virt, level + 1, frame_tracker)?;
+
+                    (*page_table).rows[i].populate_table_entry_el0(new_tab_phys as u64);
+                } else {
+                    let new_page_phys = frame_tracker.alloc()?;
+
+                    let original_data_virt = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8);
+                    let new_data_virt = super::memory_map::k_phys_addr_to_virt_addr(new_page_phys);
+
+                    core::ptr::copy_nonoverlapping(original_data_virt, new_data_virt, super::memory::PAGE_SIZE);
+
+                    (*page_table).rows[i].populate_bottom_table_entry_el0_rw(new_page_phys as u64);
+                }
+            }
+        }
+        Some(())
+    }
+
+    pub fn free_tables(&mut self) {
+        self.free_tables_helper(0);
+    }
+
+    fn free_tables_helper(&mut self, level: usize) {
+        for i in 0..512 {
+            let entry = self.rows[i];
+            if !entry.valid() {
+                continue;
+            }
+
+            unsafe {
+                if level < 3 {
+                    let next_tab = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8) as *mut PageTable;
+
+                    (*next_tab).free_tables_helper(level+1);
+
+                    super::memory::kfree_frame(entry.get_addr() as *mut u8, 1);
+                } else {
+                    super::memory::kfree_frame(entry.get_addr() as *mut u8, 1);
+                }
+            }
+        }
+    }
+
 }
 
 pub fn get_idx_from_addr(virt_addr: usize, level: usize) -> usize {
@@ -161,9 +226,7 @@ pub fn get_idx_from_addr(virt_addr: usize, level: usize) -> usize {
     ((virt_addr >> shift) & 0x1FF) as usize
 }
 
-pub fn setup_page_table_EL0(frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<u64> {
-    let frame_map_guard = crate::memory::memory::MUTEXED_FRAME_MAP.lock();
-    
+pub fn setup_page_table_el0(frame_tracker: &mut super::frame_tracker::FrameTracker) -> Option<u64> {    
     let table_addr = frame_tracker.alloc()?;
     let virt_table_addr = super::memory_map::k_phys_addr_to_virt_addr(table_addr);
     let table = virt_table_addr as *mut PageTable;
