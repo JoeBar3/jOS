@@ -27,7 +27,7 @@ impl BlockAllocator {
         if self.current_page[index].is_null() || self.current_page_offset[index] == super::memory::PAGE_SIZE {
             let page = super::memory::kalloc_frame(1, crate::processes::process_control_block::KERNEL_PID);
             match page {
-                Some(page_addr) => {self.current_page[index] = page_addr;
+                Some(page_addr) => {self.current_page[index] = super::memory_map::k_phys_addr_to_virt_addr(page_addr);
                 self.current_page_offset[index] = 0;},
                 None => return core::ptr::null_mut()
             }

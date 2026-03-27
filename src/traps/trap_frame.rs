@@ -89,10 +89,6 @@ impl TrapFrame {
         self.x0 = val;
     }
 
-    pub fn increment_pc(&mut self) {
-        self.pc += 8; // 1 word
-    }
-
     pub fn esr(&self) -> u64 {
         self.esr
     }
@@ -116,6 +112,4 @@ impl TrapFrame {
     pub fn x8(&self) -> u64 {
         self.x8
     }
-
-
 }

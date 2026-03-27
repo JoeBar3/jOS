@@ -440,6 +440,7 @@ _el1_sync_lower_aarch64:
     ldp x0, x1, [sp, #16 * 0]
 
     add sp, sp, CONTEXT_SIZE
+_trap_return_to_el0:
     eret
 
 .balign 0x80

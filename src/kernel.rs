@@ -53,7 +53,6 @@ pub unsafe extern "C" fn kernel_main() -> ! {
             io::uart::write_string_uart("Initialising shell process...\n");
             let mut shell_args: alloc::vec::Vec<alloc::string::String> = alloc::vec::Vec::new();
             shell_args.push(SHELL_PATH.to_string());
-            io::uart::write_string_uart("Calling exec\n");
             let shell_pcb = processes::process_control_block::ProcessControlBlock::exec(SHELL_PRIORITY, shell_args).unwrap();
             io::uart::write_string_uart("Process successfully created.\n");
 

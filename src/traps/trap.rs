@@ -5,7 +5,7 @@ const EC_SVC_AARCH64: u64 = 0x5400_0000;
 
 type SyscallFn = fn(trap_frame: &mut super::trap_frame::TrapFrame);
 
-static CALL_VEC: &[SyscallFn] = &[super::io_calls::sys_read, super::io_calls::sys_write, super::process_calls::sys_exec, super::process_calls::sys_exit, super::process_calls::sys_get_pid];
+static CALL_VEC: &[SyscallFn] = &[super::io_calls::sys_read, super::io_calls::sys_write, super::process_calls::sys_exec, super::process_calls::sys_exit, super::process_calls::sys_get_pid, super::mem_calls::sys_sbrk];
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn direct_sync_trap(trap_frame: *mut super::trap_frame::TrapFrame) -> *mut super::trap_frame::TrapFrame {
@@ -21,7 +21,6 @@ pub unsafe extern "C" fn direct_sync_trap(trap_frame: *mut super::trap_frame::Tr
         EC_SVC_AARCH64 => {
             if let Some(method) = CALL_VEC.get(call_num) {
                 method(frame);
-                frame.increment_pc();
             } else {
                 crate::io::uart::write_string_uart("Invalid syscall num");
                 // VERY IMPORTANT DO NOT LEAVE LIKE THIS ABORT PROGRAM INSTEAD.
@@ -29,7 +28,7 @@ pub unsafe extern "C" fn direct_sync_trap(trap_frame: *mut super::trap_frame::Tr
             }
         }
         _ => {
-            crate::io::uart::write_string_uart("Error unhandled trap");
+            crate::io::uart::write_string_uart("Error unhandled trap\n");
             panic!("Unhandled trap");
     }
     }

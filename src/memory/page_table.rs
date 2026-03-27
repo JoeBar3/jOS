@@ -117,7 +117,7 @@ impl PageTable {
                 entry.populate_table_entry_el0(new_ptr as u64);
             }
 
-            curr_table_ptr = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8) as *mut PageTable
+            curr_table_ptr = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8) as *mut PageTable;
         }
 
         let entry = unsafe{ (*curr_table_ptr).get_entry(get_idx_from_addr(virt_addr, 3)) };
@@ -129,6 +129,29 @@ impl PageTable {
         }
 
         Some(())
+    }
+
+    pub fn unmap(&mut self, virt_addr: usize) -> Option<()> {
+        let mut curr_table_ptr = self as *mut PageTable;
+        
+        for level in 0..3 {
+            let entry = unsafe{ (*curr_table_ptr).get_entry(get_idx_from_addr(virt_addr, level)) };
+
+            if !entry.valid() {
+                return None;
+            }
+
+            curr_table_ptr = super::memory_map::k_phys_addr_to_virt_addr(entry.get_addr() as *mut u8) as *mut PageTable;
+        }
+
+        let entry = unsafe{ (*curr_table_ptr).get_entry(get_idx_from_addr(virt_addr, 3)) };
+
+        let addr = entry.get_addr();
+
+        super::memory::kfree_frame(addr as *mut u8, 1);
+
+        Some(())
+    
     }
 }
 

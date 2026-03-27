@@ -14,7 +14,9 @@ pub struct ProcessControlBlock {
     pid: u16,
     tid: u16,
     file_descriptor_table: crate::fs::file_descriptor::FileDescriptorTable,
-    curr_virt_addr: u64
+    next_virt_addr: u64,
+    current_heap_increment: u64,
+    l0_phys: *mut crate::memory::page_table::PageTable,
 }
 
 impl ProcessControlBlock {
@@ -72,8 +74,6 @@ impl ProcessControlBlock {
         l0_table.map(STACK_VIRT_ADDR, sp_phys as usize, &mut frame_tracker, crate::memory::page_table::MappingType::READ_WRITE)?;
 
         let sp_kernel = crate::memory::memory_map::k_phys_addr_to_virt_addr(sp_phys);
-        
-        let sp = virt_addr + crate::memory::memory::PAGE_SIZE;
 
         let mut sp_offset = 4096;
         let mut argv_ptrs = alloc::vec::Vec::new();
@@ -123,7 +123,9 @@ impl ProcessControlBlock {
             pid: new_id,
             tid: new_id,
             file_descriptor_table: crate::fs::file_descriptor::FileDescriptorTable::init(),
-            curr_virt_addr: virt_addr as u64,
+            next_virt_addr: virt_addr as u64,
+            current_heap_increment: virt_addr as u64,
+            l0_phys: l0_table_addr,
         })
     }
 
@@ -198,6 +200,26 @@ impl ProcessControlBlock {
 
     pub fn mut_file_descriptor_table(&mut self) -> &mut crate::fs::file_descriptor::FileDescriptorTable {
         &mut self.file_descriptor_table
+    }
+
+    pub fn current_heap_increment(&self) -> u64 {
+        self.current_heap_increment
+    }
+
+    pub fn set_current_heap_increment(&mut self, val: u64) {
+        self.current_heap_increment = val;
+    }
+
+    pub fn next_virt_addr(&self) -> u64 {
+        self.next_virt_addr
+    }
+
+    pub fn set_next_virt_addr(&mut self, val: u64) {
+        self.next_virt_addr = val;
+    }
+
+    pub fn get_l0_table(&mut self) -> &mut crate::memory::page_table::PageTable {
+        unsafe { &mut (*self.l0_phys) }
     }
 }
 
